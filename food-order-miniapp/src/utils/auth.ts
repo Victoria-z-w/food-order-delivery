@@ -4,6 +4,18 @@ import { useUserStore } from '@/store/user'
 
 let loginPromise: Promise<void> | null = null
 
+/** 开发环境后端用 code 映射 openid，需在本机持久化，避免每次登录变成新用户 */
+const STABLE_LOGIN_CODE_KEY = 'food_order_stable_login_code'
+
+function getOrCreateStableLoginCode(prefix: string) {
+  const cached = uni.getStorageSync(STABLE_LOGIN_CODE_KEY) as string
+  if (cached)
+    return cached
+  const code = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  uni.setStorageSync(STABLE_LOGIN_CODE_KEY, code)
+  return code
+}
+
 async function doLogin() {
   const tokenStore = useTokenStore()
   tokenStore.updateNowTime()
@@ -11,20 +23,22 @@ async function doLogin() {
     return
 
   // #ifdef MP-WEIXIN
-  const loginRes = await new Promise<UniApp.LoginRes>((resolve, reject) => {
+  await new Promise<UniApp.LoginRes>((resolve, reject) => {
     uni.login({
       provider: 'weixin',
       success: resolve,
       fail: err => reject(err),
     })
   })
-  const res = await wxLoginApi({ code: loginRes.code, nickname: '微信用户' })
+  const loginCode = getOrCreateStableLoginCode('mp_dev')
+  const res = await wxLoginApi({ code: loginCode, nickname: '微信用户' })
   tokenStore.setTokenInfo({ token: res.token, expiresIn: 86400 })
   await useUserStore().fetchUserInfo()
   // #endif
 
   // #ifndef MP-WEIXIN
-  const res = await wxLoginApi({ code: `h5_dev_${Date.now()}`, nickname: '吃货小丸子' })
+  const loginCode = getOrCreateStableLoginCode('h5_dev')
+  const res = await wxLoginApi({ code: loginCode, nickname: '吃货小丸子' })
   tokenStore.setTokenInfo({ token: res.token, expiresIn: 86400 })
   await useUserStore().fetchUserInfo()
   // #endif

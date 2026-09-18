@@ -3,6 +3,7 @@ import type { IAddress } from '@/types/food'
 import { createOrder, getAddresses } from '@/api/food'
 import { useAppStore } from '@/store/app'
 import { useCartStore } from '@/store/cart'
+import { ensureLogin } from '@/utils/auth'
 import { formatPrice, resolveImageUrl } from '@/utils/food'
 
 defineOptions({
@@ -38,6 +39,7 @@ const payAmount = computed(() => {
 async function loadAddresses() {
   loading.value = true
   try {
+    await ensureLogin()
     await cartStore.fetchCart()
     addresses.value = await getAddresses()
     selectedAddress.value = addresses.value.find(a => a.isDefault === 1) || addresses.value[0] || null
@@ -101,8 +103,8 @@ function goBack() {
   uni.navigateBack()
 }
 
-function showAddressTip() {
-  uni.showToast({ title: '请先添加收货地址', icon: 'none' })
+function goAddressManage() {
+  uni.navigateTo({ url: '/pages/me/address-list' })
 }
 
 onShow(() => {
@@ -146,7 +148,7 @@ onShow(() => {
 
       <view class="checkout-container">
         <view v-if="deliveryType === 'DELIVERY'" class="checkout-card">
-          <view v-if="selectedAddress" class="address-row">
+          <view v-if="selectedAddress" class="address-row" @tap="goAddressManage">
             <text class="i-carbon-location-filled address-icon" />
             <view class="address-content">
               <view class="address-detail">{{ getAddressText(selectedAddress) }}</view>
@@ -156,7 +158,7 @@ onShow(() => {
             </view>
             <text class="i-carbon-chevron-right address-arrow" />
           </view>
-          <view v-else class="address-empty" @tap="showAddressTip">
+          <view v-else class="address-empty" @tap="goAddressManage">
             <text class="i-carbon-add" />
             <text>添加收货地址</text>
           </view>
