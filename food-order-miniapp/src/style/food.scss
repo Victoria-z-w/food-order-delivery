@@ -1,0 +1,60 @@
+/* 餐饮点餐小程序 - 1:1 还原 H5 原型样式 */
+$primary: #FF5722;
+$primary-light: #FFF4EE;
+$text-main: #1F2937;
+$text-muted: #6B7280;
+$text-light: #9CA3AF;
+$bg-app: #F6F7F9;
+$tag-green: #10B981;
+
+.food-page {
+  min-height: 100vh;
+  background: $bg-app;
+  color: $text-main;
+  padding-bottom: 120rpx;
+}
+
+.food-price {
+  color: $primary;
+  font-weight: 700;
+  .symbol { font-size: 24rpx; }
+}
+
+.food-btn-primary {
+  background: linear-gradient(135deg, #FF6F3C 0%, #FF4500 100%);
+  color: #fff;
+  border: none;
+  border-radius: 999rpx;
+  font-weight: 600;
+  box-shadow: 0 8rpx 28rpx rgba(255, 87, 34, 0.35);
+}
+
+.food-card {
+  background: #fff;
+  border-radius: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.food-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 32rpx;
+  background: #fff;
+  .title { font-size: 34rpx; font-weight: 600; }
+  .icon { font-size: 36rpx; color: $text-main; }
+}
+
+.food-search {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: #fff;
+  border-radius: 999rpx;
+  padding: 20rpx 28rpx;
+  color: $text-light;
+  font-size: 26rpx;
+  box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.04);
+}
+
+.food-tab-bar-space { height: 120rpx; }

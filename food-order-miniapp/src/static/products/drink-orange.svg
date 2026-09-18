@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#FFF8E1"/>
+  <path d="M100 45 C70 45 55 75 55 105 C55 135 75 155 100 155 C125 155 145 135 145 105 C145 75 130 45 100 45Z" fill="#FF9800"/>
+  <ellipse cx="100" cy="105" rx="38" ry="42" fill="#FFB74D"/>
+  <circle cx="88" cy="95" r="6" fill="#FFE0B2"/>
+  <text x="100" y="175" text-anchor="middle" font-size="14" fill="#E65100" font-family="sans-serif">YA</text>
+</svg>

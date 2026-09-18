@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#E8F5E9"/>
+  <rect x="70" y="50" width="60" height="110" rx="8" fill="#2E7D32"/>
+  <rect x="78" y="58" width="44" height="90" rx="4" fill="#66BB6A"/>
+  <ellipse cx="100" cy="50" rx="32" ry="10" fill="#1B5E20"/>
+  <circle cx="115" cy="85" r="8" fill="#C8E6C9" opacity="0.8"/>
+  <text x="100" y="175" text-anchor="middle" font-size="14" fill="#33691E" font-family="sans-serif">ê§</text>
+</svg>

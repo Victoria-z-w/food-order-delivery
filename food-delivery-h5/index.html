@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>餐饮点餐小程序 H5 原型 - 1:1 高保真还原</title>
+  
+  <!-- FontAwesome 6 在线图标库 (CDN) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  
+  <!-- 自定义 1:1 高保真样式表 -->
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+  <!-- 顶部演示与调试控制器 -->
+  <header class="demo-header">
+    <div class="demo-title">
+      <i class="fa-solid fa-burger" style="color: #FF5722; font-size: 20px;"></i>
+      <span>餐饮点餐小程序 H5 原型</span>
+      <span class="badge">1:1 原型还原</span>
+    </div>
+
+    <div class="demo-controls">
+      <!-- 视图切换模式 -->
+      <div class="view-mode-tabs">
+        <button class="view-mode-btn active" data-mode="phone" onclick="setViewMode('phone')">
+          <i class="fa-solid fa-mobile-screen"></i> 手机交互模式
+        </button>
+        <button class="view-mode-btn" data-mode="gallery" onclick="setViewMode('gallery')">
+          <i class="fa-solid fa-table-cells"></i> 8屏全景画板
+        </button>
+      </div>
+
+      <!-- 页面快捷跳转 (手机模式下可用) -->
+      <div class="screen-quick-nav" id="screen-quick-nav">
+        <span style="font-size: 12px; color: #94A3B8; margin-right: 2px;">直达：</span>
+        <button class="quick-nav-btn active" data-screen="1" onclick="navigateTo(1)">1.首页</button>
+        <button class="quick-nav-btn" data-screen="2" onclick="navigateTo(2)">2.点餐</button>
+        <button class="quick-nav-btn" data-screen="3" onclick="navigateTo(3)">3.商品详情</button>
+        <button class="quick-nav-btn" data-screen="4" onclick="navigateTo(4)">4.购物车</button>
+        <button class="quick-nav-btn" data-screen="5" onclick="navigateTo(5)">5.确认订单</button>
+        <button class="quick-nav-btn" data-screen="6" onclick="navigateTo(6)">6.订单成功</button>
+        <button class="quick-nav-btn" data-screen="7" onclick="navigateTo(7)">7.订单列表</button>
+        <button class="quick-nav-btn" data-screen="8" onclick="navigateTo(8)">8.我的</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主展示区域 -->
+  <main class="app-container">
+    <!-- 模式 1: 沉浸式真机交互模拟器 -->
+    <div id="phone-view-container">
+      <div class="iphone-frame">
+        <!-- 灵动岛 / 顶部听筒 -->
+        <div class="notch">
+          <div class="notch-camera"></div>
+        </div>
+
+        <!-- 仿 iOS 状态栏 -->
+        <div class="status-bar" id="phone-status-bar">
+          <span>9:41</span>
+          <div class="status-icons">
+            <i class="fa-solid fa-signal"></i>
+            <i class="fa-solid fa-wifi"></i>
+            <i class="fa-solid fa-battery-full"></i>
+          </div>
+        </div>
+
+        <!-- 屏幕主内容区 (由 app.js 动态挂载渲染) -->
+        <div id="phone-content" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative;">
+          <!-- 动态渲染当前屏幕 -->
+        </div>
+
+        <!-- 底部小白条 (Home Indicator) -->
+        <div class="home-indicator" id="phone-home-indicator"></div>
+      </div>
+    </div>
+
+    <!-- 模式 2: 8 屏全景画板总览模式 (对应原设计图排版) -->
+    <div class="gallery-container" id="gallery-view-container">
+      <div style="text-align: center; margin-bottom: 24px;">
+        <h2 style="font-size: 20px; font-weight: 700; color: #1E293B;">餐饮点餐小程序 8 大核心页面一览</h2>
+        <p style="font-size: 13px; color: #64748B; margin-top: 4px;">完美 1:1 还原设计图所有布局、FontAwesome 图标、配色及数据结构</p>
+      </div>
+      <div class="gallery-grid" id="gallery-grid">
+        <!-- 动态生成 8 个完整的独立屏幕 -->
+      </div>
+    </div>
+  </main>
+
+  <!-- 全局交互轻提示 (Toast) -->
+  <div id="global-toast" class="toast-notice"></div>
+
+  <!-- 核心逻辑与组件渲染 -->
+  <script src="./js/app.js"></script>
+</body>
+</html>
