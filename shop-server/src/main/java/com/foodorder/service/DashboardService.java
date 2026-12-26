@@ -2,15 +2,17 @@ package com.foodorder.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.foodorder.common.BusinessException;
 import com.foodorder.common.PageResult;
 import com.foodorder.dto.response.AdminUserVO;
 import com.foodorder.dto.response.DashboardChartVO;
 import com.foodorder.dto.response.DashboardStatsVO;
 import com.foodorder.entity.Address;
 import com.foodorder.entity.Order;
-import com.foodorder.entity.Product;
+import com.foodorder.entity.OrderItem;
 import com.foodorder.entity.User;
 import com.foodorder.mapper.AddressMapper;
+import com.foodorder.mapper.OrderItemMapper;
 import com.foodorder.mapper.OrderMapper;
 import com.foodorder.mapper.ProductMapper;
 import com.foodorder.mapper.UserMapper;
@@ -23,6 +25,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +41,7 @@ import java.util.stream.Collectors;
 public class DashboardService {
 
     private final OrderMapper orderMapper;
+    private final OrderItemMapper orderItemMapper;
     private final UserMapper userMapper;
     private final ProductMapper productMapper;
     private final AddressMapper addressMapper;
@@ -64,6 +69,7 @@ public class DashboardService {
                 .pendingOrders(pending)
                 .totalProducts(totalProducts)
                 .totalUsers(totalUsers)
+                .recentOrders(latestOrders(8, true))
                 .build();
     }
 
@@ -86,6 +92,7 @@ public class DashboardService {
             if (vo.getPhone() == null || vo.getPhone().isBlank()) {
                 vo.setPhone(addressPhones.get(user.getId()));
             }
+            vo.setOnline(isOnline(user));
             return vo;
         }).toList();
         return new PageResult<>(vos, result.getTotal(), page, size);
@@ -100,7 +107,28 @@ public class DashboardService {
         if (vo.getPhone() == null || vo.getPhone().isBlank()) {
             vo.setPhone(loadAddressPhones(List.of(id)).get(id));
         }
+        vo.setOnline(isOnline(user));
         return vo;
+    }
+
+    public void updateUserStatus(Long id, Integer status) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw new BusinessException("状态不正确");
+        }
+        User user = userMapper.selectById(id);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        user.setStatus(status);
+        userMapper.updateById(user);
+    }
+
+    private boolean isOnline(User user) {
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            return false;
+        }
+        return user.getLastActiveAt() != null
+                && user.getLastActiveAt().isAfter(LocalDateTime.now().minusMinutes(5));
     }
 
     private Map<Long, String> loadAddressPhones(List<Long> userIds) {
@@ -147,34 +175,9 @@ public class DashboardService {
             }
         }
 
-        Page<Product> hotPage = new Page<>(1, 5);
-        productMapper.selectPage(hotPage, new LambdaQueryWrapper<Product>()
-                .eq(Product::getStatus, 1)
-                .orderByDesc(Product::getMonthlySales));
-        List<Product> hotList = hotPage.getRecords();
-        List<DashboardChartVO.HotProductVO> hotProducts = hotList.stream()
-                .map(p -> DashboardChartVO.HotProductVO.builder()
-                        .id(p.getId())
-                        .name(p.getName())
-                        .image(p.getImage())
-                        .monthlySales(p.getMonthlySales())
-                        .price(p.getPrice())
-                        .build())
-                .collect(Collectors.toList());
+        List<DashboardChartVO.HotProductVO> hotProducts = hotProductsByOrderedQuantity();
 
-        Page<Order> recentPage = new Page<>(1, 8);
-        orderMapper.selectPage(recentPage, new LambdaQueryWrapper<Order>()
-                .orderByDesc(Order::getCreatedAt));
-        List<Order> recent = recentPage.getRecords();
-        List<DashboardChartVO.RecentOrderVO> recentOrders = recent.stream()
-                .map(o -> DashboardChartVO.RecentOrderVO.builder()
-                        .id(o.getId())
-                        .orderNo(o.getOrderNo())
-                        .payAmount(o.getPayAmount())
-                        .status(o.getStatus())
-                        .createdAt(o.getCreatedAt() != null ? o.getCreatedAt().toString() : "")
-                        .build())
-                .collect(Collectors.toList());
+        List<DashboardChartVO.RecentOrderVO> recentOrders = latestOrders(8, false);
 
         return DashboardChartVO.builder()
                 .dates(dates)
@@ -183,6 +186,69 @@ public class DashboardService {
                 .hotProducts(hotProducts)
                 .recentOrders(recentOrders)
                 .build();
+    }
+
+    private List<DashboardChartVO.HotProductVO> hotProductsByOrderedQuantity() {
+        List<Long> orderIds = orderMapper.selectList(new LambdaQueryWrapper<Order>()
+                        .notIn(Order::getStatus, List.of("CANCELLED", "REJECTED"))
+                        .select(Order::getId))
+                .stream().map(Order::getId).toList();
+        if (orderIds.isEmpty()) {
+            return List.of();
+        }
+        List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                .in(OrderItem::getOrderId, orderIds));
+        Map<String, Integer> quantityByName = new HashMap<>();
+        Map<String, OrderItem> sampleByName = new HashMap<>();
+        for (OrderItem item : items) {
+            String name = item.getProductName() == null || item.getProductName().isBlank()
+                    ? "未命名商品" : item.getProductName().trim();
+            int quantity = item.getQuantity() == null ? 0 : item.getQuantity();
+            quantityByName.merge(name, quantity, Integer::sum);
+            sampleByName.putIfAbsent(name, item);
+        }
+        return quantityByName.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
+                .limit(5)
+                .map(entry -> {
+                    OrderItem sample = sampleByName.get(entry.getKey());
+                    return DashboardChartVO.HotProductVO.builder()
+                            .id(sample.getProductId())
+                            .name(entry.getKey())
+                            .image(sample.getProductImage())
+                            .monthlySales(entry.getValue())
+                            .price(sample.getPrice())
+                            .build();
+                })
+                .toList();
+    }
+
+    private List<DashboardChartVO.RecentOrderVO> latestOrders(int limit, boolean byUpdate) {
+        Page<Order> recentPage = new Page<>(1, limit);
+        orderMapper.selectPage(recentPage, new LambdaQueryWrapper<Order>()
+                .orderByDesc(byUpdate ? Order::getUpdatedAt : Order::getCreatedAt));
+        List<Order> recent = recentPage.getRecords();
+        List<Long> userIds = recent.stream().map(Order::getUserId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> names = userIds.isEmpty()
+                ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(User::getId, user -> {
+                    String nickname = user.getNickname();
+                    return nickname == null || nickname.isBlank() ? "顾客" : nickname;
+                }, (a, b) -> a));
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+        return recent.stream()
+                .map(order -> DashboardChartVO.RecentOrderVO.builder()
+                        .id(order.getId())
+                        .orderNo(order.getOrderNo())
+                        .payAmount(order.getPayAmount())
+                        .status(order.getStatus())
+                        .createdAt(order.getCreatedAt() != null ? order.getCreatedAt().format(formatter) : "")
+                        .updatedAt(order.getUpdatedAt() != null ? order.getUpdatedAt().format(formatter) : "")
+                        .customerName(names.getOrDefault(order.getUserId(),
+                                order.getContactName() == null || order.getContactName().isBlank() ? "顾客" : order.getContactName()))
+                        .build())
+                .toList();
     }
 
     private BigDecimal sumPayAmount(List<Order> orders) {

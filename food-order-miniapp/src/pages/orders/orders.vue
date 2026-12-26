@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { IOrder } from '@/types/food'
-import { getOrders, payOrder } from '@/api/food'
+import { confirmOrder, getOrders, payOrder } from '@/api/food'
 import { ensureLogin } from '@/utils/auth'
 import { formatPrice, getOrderStatusClass, getOrderStatusText, resolveImageUrl } from '@/utils/food'
 
@@ -15,15 +15,13 @@ definePage({
   },
 })
 
-type FilterTab = '全部' | '待付款' | '配送中' | '已完成'
+type FilterTab = '全部' | '待付款' | '进行中' | '已完成'
 
-const FILTER_STATUS_MAP: Record<Exclude<FilterTab, '全部'>, string> = {
-  待付款: 'PENDING_PAYMENT',
-  配送中: 'DELIVERING',
-  已完成: 'COMPLETED',
-}
+const IN_PROGRESS = new Set([
+  'PAID', 'ACCEPTED', 'PREPARING', 'READY', 'ASSIGNED', 'WAIT_PICKUP', 'DELIVERING', 'DELIVERED', 'REFUNDING',
+])
 
-const tabs: FilterTab[] = ['全部', '待付款', '配送中', '已完成']
+const tabs: FilterTab[] = ['全部', '待付款', '进行中', '已完成']
 
 const loading = ref(true)
 const activeTab = ref<FilterTab>('全部')
@@ -33,8 +31,13 @@ async function loadOrders() {
   loading.value = true
   try {
     await ensureLogin()
-    const status = activeTab.value === '全部' ? undefined : FILTER_STATUS_MAP[activeTab.value]
-    orders.value = await getOrders(status)
+    const status = activeTab.value === '待付款'
+      ? 'PENDING_PAYMENT'
+      : activeTab.value === '已完成' ? 'COMPLETED' : undefined
+    const list = await getOrders(status)
+    orders.value = activeTab.value === '进行中'
+      ? list.filter(order => IN_PROGRESS.has(order.status))
+      : list
   }
   catch (e) {
     console.error(e)
@@ -70,10 +73,27 @@ function goSuccess(order: IOrder) {
   })
 }
 
+function askUseCoupon(order: IOrder) {
+  const discount = Number(order.discountAmount || 0)
+  if (discount <= 0)
+    return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: '是否使用优惠券',
+      content: `这张券可减免 ¥${formatPrice(discount)}。点「去使用」支付后才会核销；点「暂不使用」按原价支付，券继续留着。`,
+      confirmText: '去使用',
+      cancelText: '暂不使用',
+      success: res => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    })
+  })
+}
+
 async function handlePay(order: IOrder) {
   try {
-    await payOrder(order.id)
-    uni.showToast({ title: '支付成功', icon: 'success' })
+    const useCoupon = await askUseCoupon(order)
+    await payOrder(order.id, useCoupon)
+    uni.showToast({ title: useCoupon ? '支付成功，优惠券已核销' : '支付成功', icon: 'success' })
     loadOrders()
   }
   catch (e) {
@@ -82,6 +102,17 @@ async function handlePay(order: IOrder) {
   }
 }
 
+async function handleConfirm(order: IOrder) {
+  try {
+    await confirmOrder(order.id)
+    uni.showToast({ title: '已确认收餐', icon: 'success' })
+    loadOrders()
+  }
+  catch (e) {
+    console.error(e)
+    uni.showToast({ title: '确认失败', icon: 'none' })
+  }
+}
 function reOrder() {
   uni.switchTab({ url: '/pages/menu/menu' })
 }
@@ -173,7 +204,14 @@ onShow(() => {
             去付款
           </view>
           <view
-            v-else
+            v-if="order.status === 'DELIVERED'"
+            class="action-pill-btn orange"
+            @tap="handleConfirm(order)"
+          >
+            确认收餐
+          </view>
+          <view
+            v-else-if="order.status !== 'PENDING_PAYMENT'"
             class="action-pill-btn orange"
             @tap="reOrder"
           >

@@ -22,6 +22,10 @@ public class User {
     private String phone;
     private Integer points;
     private Integer level;
+    /** 1-正常 0-禁用 */
+    private Integer status;
+    /** 最近一次访问时间，用于判断是否在线 */
+    private LocalDateTime lastActiveAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

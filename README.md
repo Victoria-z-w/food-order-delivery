@@ -38,7 +38,7 @@ food-order-mini/
 mysql -u root -p < sql/database.sql
 ```
 
-默认连接：`localhost:3306/food_order`，用户名 `root`，密码 `root`（可在 `shop-server/src/main/resources/application.yml` 修改）。
+默认连接：`localhost:3306/food_order`，用户名 `root`，密码 `123456`（以 `shop-server/src/main/resources/application.yml` 为准）。
 
 ### 2. 启动后端
 
@@ -92,9 +92,24 @@ H5 开发时后端需已启动；微信小程序需在开发者工具中勾选�
 
 | 类型 | 账号 | 密码 |
 |------|------|------|
-| 管理后台 | admin | admin123 |
+| 管理后台 | admin / merchant / kitchen / rider | admin123 |
 
-小程序使用微信登录（开发环境 H5 自动 mock 登录）。
+顾客端使用浏览器打开 H5。开发环境会模拟顾客登录。后台按角色看到不同菜单：
+
+| 角色 | 账号 | 能做的事 |
+|------|------|----------|
+| 平台管理员 | admin | 商家、订单监督、退款争议 |
+| 商家 | merchant | 本店菜单、接单/拒单、分配骑手、审核退款 |
+| 后厨 | kitchen | 本店待制作、制作中、待取餐 |
+| 骑手 | rider | 接受任务、取餐、送达 |
+
+订单按固定顺序流转：待付款 → 待接单 → 待制作 → 制作中 → 待分配 → 待骑手接单 → 待取餐 → 配送中 → 已送达 → 顾客确认完成。未接单不能制作，未出餐不能派单，未取餐不能送达。
+
+如果数据库是之前导入的，执行一次升级脚本，不要重新导入整库：
+
+```bash
+mysql -u root -p food_order < sql/course-flow.sql
+```
 
 ## 核心 API
 

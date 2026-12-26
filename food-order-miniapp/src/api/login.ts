@@ -1,5 +1,6 @@
 import type { IAuthLoginRes, ICaptcha, IDoubleTokenRes, IUpdateInfo, IUpdatePassword, IUserInfoRes } from './types/login'
 import { http } from '@/http/http'
+import { resolveAvatarUrl } from '@/utils/food'
 
 /**
  * 登录表单
@@ -49,7 +50,7 @@ export async function getUserInfo() {
     userId: profile.id,
     username: profile.nickname,
     nickname: profile.nickname,
-    avatar: profile.avatar || '/static/images/default-avatar.png',
+    avatar: resolveAvatarUrl(profile.avatar),
     phone: profile.phone,
     points: profile.points,
     level: profile.level,

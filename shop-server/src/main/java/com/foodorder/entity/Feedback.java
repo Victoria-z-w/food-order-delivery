@@ -17,6 +17,8 @@ public class Feedback {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long userId;
+    private Long productId;
+    private String productName;
     private String content;
     private String contact;
     /** PENDING / PROCESSED */

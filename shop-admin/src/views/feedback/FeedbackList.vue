@@ -34,6 +34,12 @@ const columns = [
   },
   { title: '手机号', dataIndex: 'userPhone', width: 120 },
   {
+    title: '相关商品',
+    dataIndex: 'productName',
+    width: 160,
+    render: (val: string) => val || '未关联商品',
+  },
+  {
     title: '反馈内容',
     dataIndex: 'content',
     render: (val: string) => h('span', { style: 'white-space:pre-wrap' }, val),

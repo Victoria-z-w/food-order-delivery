@@ -14,8 +14,8 @@ const saving = ref(false)
 const form = ref({
   name: '',
   phone: '',
-  province: '浙江省',
-  city: '杭州市',
+  province: '山东省',
+  city: '潍坊市',
   district: '',
   address: '',
   isDefault: false,
@@ -37,8 +37,8 @@ async function loadDetail() {
   form.value = {
     name: addr.name,
     phone: addr.phone,
-    province: addr.province || '浙江省',
-    city: addr.city || '杭州市',
+    province: !addr.province || addr.province.includes('浙江') ? '山东省' : addr.province,
+    city: addr.city || '潍坊市',
     district: addr.district || '',
     address: addr.address,
     isDefault: addr.isDefault === 1,
@@ -109,7 +109,7 @@ async function onSave() {
       </view>
       <view class="field">
         <text class="label">所在地区</text>
-        <input v-model="form.district" class="input" placeholder="区/县，如西湖区" />
+        <input v-model="form.district" class="input" placeholder="区/县，如奎文区" />
       </view>
       <view class="field">
         <text class="label">详细地址</text>

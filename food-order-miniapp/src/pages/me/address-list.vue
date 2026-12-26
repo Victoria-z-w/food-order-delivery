@@ -2,6 +2,7 @@
 import type { IAddress } from '@/types/food'
 import { deleteAddress, getAddresses } from '@/api/food'
 import { ensureLogin } from '@/utils/auth'
+import { formatAddress } from '@/utils/food'
 
 definePage({
   style: {
@@ -13,7 +14,7 @@ const loading = ref(true)
 const list = ref<IAddress[]>([])
 
 function fullAddress(addr: IAddress) {
-  return `${addr.province || ''}${addr.city || ''}${addr.district || ''}${addr.address}${addr.doorNo || ''}`
+  return formatAddress(addr)
 }
 
 async function loadList() {

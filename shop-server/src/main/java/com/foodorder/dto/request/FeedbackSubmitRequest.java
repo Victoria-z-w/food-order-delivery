@@ -16,4 +16,7 @@ public class FeedbackSubmitRequest {
 
     @Size(max = 100, message = "联系方式过长")
     private String contact;
+
+    /** 从商品页进入时带上，便于后台知道反馈的是哪件商品 */
+    private Long productId;
 }

@@ -44,9 +44,14 @@ public class SecurityConfig {
                                 "/api/categories/**",
                                 "/api/products/**",
                                 "/api/coupons",
-                                "/products/**"
+                                "/api/map/**",
+                                "/api/app/shops/**",
+                                "/products/**",
+                                "/uploads/**"
                         ).permitAll()
-                        .requestMatchers("/api/admin/**").hasAnyRole("SUPER_ADMIN", "ADMIN", "STORE_MANAGER", "STAFF")
+                        .requestMatchers("/api/admin/**").hasAnyRole(
+                                "SUPER_ADMIN", "ADMIN", "STORE_MANAGER", "STAFF",
+                                "MERCHANT", "KITCHEN", "RIDER")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

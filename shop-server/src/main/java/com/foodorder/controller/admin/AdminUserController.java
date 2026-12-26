@@ -7,6 +7,8 @@ import com.foodorder.service.DashboardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 /**
  * 管理后台用户接口
  */
@@ -42,5 +44,14 @@ public class AdminUserController {
     @GetMapping("/{id}")
     public Result<AdminUserVO> detail(@PathVariable Long id) {
         return Result.success(dashboardService.getUser(id));
+    }
+
+    /**
+     * 启用或禁用顾客账号
+     */
+    @PutMapping("/{id}/status")
+    public Result<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, Integer> body) {
+        dashboardService.updateUserStatus(id, body.get("status"));
+        return Result.success();
     }
 }

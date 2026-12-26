@@ -65,6 +65,8 @@ public class AdminAuthService {
         userInfo.put("nickname", admin.getNickname());
         userInfo.put("role", roleCode);
         userInfo.put("roleName", role != null ? role.getName() : "");
+        userInfo.put("storeId", admin.getStoreId());
+        userInfo.put("phone", admin.getPhone());
 
         return LoginResponse.builder().token(token).userInfo(userInfo).build();
     }

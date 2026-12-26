@@ -1,12 +1,17 @@
 package com.foodorder.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.foodorder.common.BusinessException;
 import com.foodorder.common.Constants;
+import com.foodorder.common.Result;
+import com.foodorder.service.AuthService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +31,8 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final AuthService authService;
+    private final ObjectMapper objectMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -43,6 +50,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 principal = claimAsLong(claims.get("adminId"));
             } else {
                 principal = claimAsLong(claims.get("userId"));
+                if (principal != null) {
+                    try {
+                        authService.touchCustomer((Long) principal);
+                    } catch (BusinessException e) {
+                        writeDisabled(response, e.getMessage());
+                        return;
+                    }
+                }
             }
 
             if (principal != null) {
@@ -52,6 +67,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void writeDisabled(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        objectMapper.writeValue(response.getWriter(), Result.fail(403, message));
     }
 
     private static Long claimAsLong(Object claim) {

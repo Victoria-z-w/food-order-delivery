@@ -10,9 +10,17 @@ import {
 } from '@/api/food'
 import { useAppStore } from './app'
 
+export interface SelectedCoupon {
+  userCouponId: number
+  name: string
+  discountAmount: number
+  minimumAmount: number
+}
+
 export const useCartStore = defineStore('cart', () => {
   const items = ref<ICartItem[]>([])
   const couponDiscount = ref(0)
+  const selectedCoupon = ref<SelectedCoupon | null>(null)
   const loading = ref(false)
 
   const totalCount = computed(() => items.value.reduce((s, i) => s + i.quantity, 0))
@@ -24,10 +32,25 @@ export const useCartStore = defineStore('cart', () => {
     Math.max(0, itemsPrice.value + packingFee.value - couponDiscount.value),
   )
 
+  function syncCoupon() {
+    const coupon = selectedCoupon.value
+    if (!coupon || itemsPrice.value < Number(coupon.minimumAmount)) {
+      couponDiscount.value = 0
+      return
+    }
+    couponDiscount.value = Number(coupon.discountAmount)
+  }
+
+  function selectCoupon(coupon: SelectedCoupon | null) {
+    selectedCoupon.value = coupon
+    syncCoupon()
+  }
+
   async function fetchCart() {
     loading.value = true
     try {
       items.value = await getCart()
+      syncCoupon()
     }
     finally {
       loading.value = false
@@ -65,11 +88,13 @@ export const useCartStore = defineStore('cart', () => {
   async function clear() {
     await clearCartApi()
     items.value = []
+    selectCoupon(null)
   }
 
   return {
     items,
     couponDiscount,
+    selectedCoupon,
     loading,
     totalCount,
     itemsPrice,
@@ -81,5 +106,6 @@ export const useCartStore = defineStore('cart', () => {
     changeQty,
     removeItem,
     clear,
+    selectCoupon,
   }
 })

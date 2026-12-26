@@ -137,6 +137,13 @@ export default defineManifestConfig({
     mergeVirtualHostAttributes: true,
     // styleIsolation: 'shared',
     usingComponents: true,
+    permission: {
+      'scope.userLocation': {
+        desc: '你的位置信息将用于展示附近商家、计算距离与导航',
+      },
+    },
+    // 微信仅允许下列取值；openLocation 无需声明，写进去会导致模拟器启动失败
+    requiredPrivateInfos: ['getLocation', 'chooseLocation'],
     // __usePrivacyCheck__: true,
   },
   'mp-alipay': {

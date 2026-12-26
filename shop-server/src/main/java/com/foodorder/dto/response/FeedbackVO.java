@@ -14,6 +14,8 @@ public class FeedbackVO {
     private Long userId;
     private String userNickname;
     private String userPhone;
+    private Long productId;
+    private String productName;
     private String content;
     private String contact;
     private String status;

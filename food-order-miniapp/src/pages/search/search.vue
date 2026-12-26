@@ -115,7 +115,7 @@ onUnload(() => {
         class="result-item"
         @tap="goProduct(product.id)"
       >
-        <image :src="resolveImageUrl(product.image)" mode="aspectFill" />
+        <image :src="resolveImageUrl(product.image, product.name)" mode="aspectFill" />
         <view class="result-info">
           <view class="result-name">{{ product.name }}</view>
           <view class="result-meta">

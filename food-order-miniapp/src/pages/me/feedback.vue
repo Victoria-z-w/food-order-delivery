@@ -11,6 +11,14 @@ definePage({
 const content = ref('')
 const contact = ref('')
 const submitting = ref(false)
+const productId = ref<number | undefined>()
+const productName = ref('')
+
+onLoad((query) => {
+  const id = Number(query?.productId || 0)
+  productId.value = id > 0 ? id : undefined
+  productName.value = query?.productName ? decodeURIComponent(String(query.productName)) : ''
+})
 
 onShow(() => {
   ensureLogin().catch(() => {})
@@ -32,6 +40,7 @@ async function onSubmit() {
     await submitFeedback({
       content: text,
       contact: contact.value.trim() || undefined,
+      productId: productId.value,
     })
     content.value = ''
     contact.value = ''
@@ -52,6 +61,7 @@ async function onSubmit() {
 <template>
   <view class="page">
     <view class="form-card">
+      <view v-if="productName" class="product-line">反馈商品：{{ productName }}</view>
       <view class="field">
         <view class="label">反馈内容</view>
         <textarea
@@ -95,6 +105,15 @@ async function onSubmit() {
   background: #fff;
   border-radius: 20rpx;
   padding: 24rpx 28rpx;
+}
+
+.product-line {
+  margin-bottom: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 12rpx;
+  background: #fff5f2;
+  color: #ff5722;
+  font-size: 26rpx;
 }
 
 .field {

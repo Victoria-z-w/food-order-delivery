@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, h } from 'vue'
-import { useRouter } from 'vue-router'
-import { Table, Tabs, TabPane, Tag, Button, Select } from '@kousum/semi-ui-vue'
+import { ref, onMounted, onUnmounted, watch, h } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Table, Tag, Button, Select } from '@kousum/semi-ui-vue'
 import { IconEyeOpened } from '@kousum/semi-icons-vue'
 import { getOrders, getStores } from '@/api/index'
 import { useAdminStore } from '@/stores/admin'
 import { ORDER_STATUS } from '@/utils/constants'
+import { onAdminRefresh } from '@/utils/admin-events'
 
 const router = useRouter()
+const route = useRoute()
+const PENDING_STATUSES = 'PAID,ACCEPTED,PREPARING'
 const adminStore = useAdminStore()
 const loading = ref(false)
 const dataSource = ref<any[]>([])
@@ -20,6 +23,7 @@ const stores = ref<any[]>([])
 
 const statusTabs = [
   { key: 'ALL', label: '全部' },
+  { key: 'PENDING', label: '待处理' },
   ...Object.entries(ORDER_STATUS).map(([key, val]) => ({ key, label: (val as { label: string }).label })),
 ]
 
@@ -60,19 +64,25 @@ async function loadStores() {
   stores.value = await getStores()
 }
 
-async function loadData() {
-  loading.value = true
+async function loadData(silent = false) {
+  if (!silent)
+    loading.value = true
   try {
     const res = await getOrders({
       page: page.value,
       size: pageSize.value,
-      status: activeTab.value === 'ALL' ? undefined : activeTab.value,
+      status: activeTab.value === 'ALL'
+        ? undefined
+        : activeTab.value === 'PENDING'
+          ? PENDING_STATUSES
+          : activeTab.value,
       storeId: storeId.value,
     })
     dataSource.value = (res.records || []).map((r: any) => ({ ...r, key: r.id }))
     total.value = res.total || 0
   } finally {
-    loading.value = false
+    if (!silent)
+      loading.value = false
   }
 }
 
@@ -96,17 +106,26 @@ watch(() => adminStore.currentStoreId, (id) => {
 })
 
 function onStoreFilterChange(val: string | number | any[] | Record<string, any> | undefined) {
-  storeId.value = typeof val === 'number' ? val : undefined
+  const raw = val && typeof val === 'object' && 'value' in val ? (val as { value: unknown }).value : val
+  const id = Number(raw)
+  storeId.value = Number.isFinite(id) && id > 0 ? id : undefined
   adminStore.setCurrentStoreId(storeId.value)
   page.value = 1
   loadData()
 }
 
+let stopRefresh = () => {}
+
 onMounted(async () => {
+  if (route.query.status === 'PENDING')
+    activeTab.value = 'PENDING'
   await loadStores()
   storeId.value = adminStore.currentStoreId
   loadData()
+  stopRefresh = onAdminRefresh(() => loadData(true))
 })
+
+onUnmounted(() => stopRefresh())
 </script>
 
 <template>
@@ -116,14 +135,24 @@ onMounted(async () => {
     </div>
 
     <div class="filter-bar">
-      <Select :value="storeId" placeholder="门店" :style="{ width: '200px' }" clearable @change="onStoreFilterChange">
+      <Select :value="storeId ?? 0" placeholder="全部门店" :style="{ width: '200px' }" @change="onStoreFilterChange">
+        <Select.Option :value="0" label="全部门店" />
         <Select.Option v-for="s in stores" :key="s.id" :value="s.id" :label="s.name" />
       </Select>
     </div>
 
-    <Tabs :active-key="activeTab" type="line" @change="handleTabChange">
-      <TabPane v-for="tab in statusTabs" :key="tab.key" :tab="tab.label" :item-key="tab.key" />
-    </Tabs>
+    <div class="order-tabs">
+      <button
+        v-for="tab in statusTabs"
+        :key="tab.key"
+        type="button"
+        class="order-tab"
+        :class="{ active: activeTab === tab.key }"
+        @click="handleTabChange(tab.key)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
 
     <Table
       :columns="columns"
@@ -139,3 +168,35 @@ onMounted(async () => {
     />
   </div>
 </template>
+
+<style scoped>
+.order-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  border-bottom: 1px solid #e6e8ea;
+}
+
+.order-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 0 10px;
+  color: #1c1f23;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.order-tab:hover {
+  color: #0064fa;
+}
+
+.order-tab.active {
+  color: #0064fa;
+  border-bottom-color: #0064fa;
+  font-weight: 600;
+}
+</style>

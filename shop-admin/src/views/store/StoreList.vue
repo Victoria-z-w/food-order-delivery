@@ -6,12 +6,21 @@ import {
 } from '@kousum/semi-ui-vue'
 import { IconPlus, IconEdit, IconDelete } from '@kousum/semi-icons-vue'
 import { getStores, createStore, updateStore, deleteStore } from '@/api/index'
+import StoreLocationPicker from '@/components/StoreLocationPicker.vue'
 
 const loading = ref(false)
 const dataSource = ref<any[]>([])
 const drawerVisible = ref(false)
 const editingId = ref<number | null>(null)
 const formInitValues = ref<Record<string, any>>({})
+const locationDraft = ref({
+  latitude: 0,
+  longitude: 0,
+  address: '',
+  province: '',
+  city: '',
+  district: '',
+})
 
 const columns = [
   { title: '门店名称', dataIndex: 'name' },
@@ -63,12 +72,22 @@ function openCreate() {
   formInitValues.value = {
     name: '',
     city: '',
+    province: '',
+    district: '',
     address: '',
     phone: '',
     businessHours: '09:00-22:00',
     status: 1,
     latitude: 0,
     longitude: 0,
+  }
+  locationDraft.value = {
+    latitude: 0,
+    longitude: 0,
+    address: '',
+    province: '',
+    city: '',
+    district: '',
   }
   drawerVisible.value = true
 }
@@ -78,6 +97,8 @@ function openEdit(record: any) {
   formInitValues.value = {
     name: record.name,
     city: record.city || '',
+    province: record.province || '',
+    district: record.district || '',
     address: record.address || '',
     phone: record.phone || '',
     businessHours: record.businessHours || '',
@@ -85,15 +106,59 @@ function openEdit(record: any) {
     latitude: Number(record.latitude || 0),
     longitude: Number(record.longitude || 0),
   }
+  locationDraft.value = {
+    latitude: Number(record.latitude || 0),
+    longitude: Number(record.longitude || 0),
+    address: record.address || '',
+    province: record.province || '',
+    city: record.city || '',
+    district: record.district || '',
+  }
   drawerVisible.value = true
 }
 
+function onLocationChange(payload: {
+  latitude: number
+  longitude: number
+  address: string
+  province?: string
+  city?: string
+  district?: string
+}) {
+  locationDraft.value = {
+    latitude: payload.latitude,
+    longitude: payload.longitude,
+    address: payload.address,
+    province: payload.province || '',
+    city: payload.city || locationDraft.value.city,
+    district: payload.district || '',
+  }
+  formInitValues.value = {
+    ...formInitValues.value,
+    latitude: payload.latitude,
+    longitude: payload.longitude,
+    address: payload.address,
+    province: payload.province || formInitValues.value.province,
+    city: payload.city || formInitValues.value.city,
+    district: payload.district || formInitValues.value.district,
+  }
+}
+
 async function handleSubmit(values: Record<string, any>) {
+  const payload = {
+    ...values,
+    latitude: locationDraft.value.latitude || values.latitude,
+    longitude: locationDraft.value.longitude || values.longitude,
+    address: locationDraft.value.address || values.address,
+    province: locationDraft.value.province || values.province,
+    city: locationDraft.value.city || values.city,
+    district: locationDraft.value.district || values.district,
+  }
   if (editingId.value) {
-    await updateStore(editingId.value, values)
+    await updateStore(editingId.value, payload)
     Toast.success('更新成功')
   } else {
-    await createStore(values)
+    await createStore(payload)
     Toast.success('创建成功')
   }
   drawerVisible.value = false
@@ -123,17 +188,28 @@ onMounted(loadData)
     <SideSheet
       :visible="drawerVisible"
       :title="editingId ? '编辑门店' : '新增门店'"
-      :width="420"
+      :width="560"
       @cancel="drawerVisible = false"
     >
       <Form :init-values="formInitValues" @submit="handleSubmit">
         <FormInput field="name" label="门店名称" :rules="[{ required: true, message: '请输入门店名称' }]" />
+        <FormInput field="phone" label="联系电话" />
+        <FormInput field="province" label="省" />
         <FormInput field="city" label="城市" />
-        <FormInput field="address" label="地址" />
-        <FormInput field="phone" label="电话" />
-        <FormInput field="businessHours" label="营业时间" placeholder="如 09:00-22:00" />
+        <FormInput field="district" label="区/县" />
+        <FormInput field="address" label="详细地址" />
+        <StoreLocationPicker
+          :latitude="locationDraft.latitude"
+          :longitude="locationDraft.longitude"
+          :address="locationDraft.address"
+          :province="locationDraft.province"
+          :city="locationDraft.city"
+          :district="locationDraft.district"
+          @change="onLocationChange"
+        />
         <FormInputNumber field="latitude" label="纬度" />
         <FormInputNumber field="longitude" label="经度" />
+        <FormInput field="businessHours" label="营业时间" placeholder="如 09:00-22:00" />
         <FormSelect field="status" label="状态">
           <FormSelect.Option :value="1" label="营业中" />
           <FormSelect.Option :value="0" label="休息中" />

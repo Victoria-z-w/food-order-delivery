@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { IOrder } from '@/types/food'
-import { getOrderDetail, payOrder } from '@/api/food'
+import { confirmOrder, escalateRefund, getOrderDetail, payOrder, applyRefund, reviewOrder } from '@/api/food'
 import { formatPrice } from '@/utils/food'
 import { useAppStore } from '@/store/app'
 import { getOrderStatusText } from '@/utils/food'
@@ -26,26 +26,63 @@ const order = ref<IOrder | null>(null)
 const progressSteps = [
   { key: 'ordered', label: '已下单' },
   { key: 'accepted', label: '商家接单' },
-  { key: 'preparing', label: '制作中' },
-  { key: 'delivering', label: '配送中' },
-  { key: 'done', label: '预计送达' },
+  { key: 'preparing', label: '制作出餐' },
+  { key: 'delivering', label: '骑手配送' },
+  { key: 'done', label: '确认收餐' },
 ]
 
 function getActiveStepIndex(status: string) {
   const map: Record<string, number> = {
     PENDING_PAYMENT: 0,
-    PAID: 1,
+    PAID: 0,
+    REJECTED: 0,
     ACCEPTED: 1,
     PREPARING: 2,
+    READY: 2,
+    ASSIGNED: 3,
+    WAIT_PICKUP: 3,
     DELIVERING: 3,
+    DELIVERED: 4,
     COMPLETED: 4,
+    REFUNDING: 4,
+    REFUNDED: 4,
   }
   return map[status] ?? 0
 }
 
 const activeStep = computed(() => getActiveStepIndex(order.value?.status || 'PENDING_PAYMENT'))
 const isPendingPayment = computed(() => order.value?.status === 'PENDING_PAYMENT')
+const isRefunded = computed(() => order.value?.status === 'REFUNDED')
+const isRefunding = computed(() => order.value?.status === 'REFUNDING')
+const resultTitle = computed(() => {
+  if (isRefunded.value)
+    return '退款成功'
+  if (isRefunding.value)
+    return '退款处理中'
+  if (isPendingPayment.value)
+    return '订单已提交'
+  return '下单成功'
+})
+const resultSubtitle = computed(() => {
+  if (isRefunded.value)
+    return '退款已完成，款项将原路退回'
+  if (isRefunding.value)
+    return '退款正在处理，请耐心等待'
+  if (isPendingPayment.value)
+    return '请尽快完成支付，超时订单将自动取消'
+  return '感谢您的支持，期待再次光临！'
+})
+const canConfirm = computed(() => order.value?.status === 'DELIVERED' || (order.value?.deliveryType === 'PICKUP' && order.value?.status === 'READY'))
+const canRefund = computed(() => {
+  const status = order.value?.status
+  return !!status && ['PAID', 'ACCEPTED', 'PREPARING', 'READY', 'ASSIGNED', 'WAIT_PICKUP', 'DELIVERING', 'DELIVERED', 'COMPLETED'].includes(status)
+})
+const canEscalate = computed(() => order.value?.refund?.status === 'MERCHANT_REJECTED')
+const canReview = computed(() => order.value?.status === 'COMPLETED' && !order.value?.review)
 const paying = ref(false)
+const POLL_MS = 1000
+let pollTimer = 0
+let refreshing = false
 
 const estimateTime = computed(() => {
   const d = new Date()
@@ -55,22 +92,44 @@ const estimateTime = computed(() => {
   return `${h}:${m}`
 })
 
-async function loadOrder() {
+async function loadOrder(silent = false) {
   if (!orderId.value) {
     loading.value = false
     return
   }
-  loading.value = true
+  if (!silent)
+    loading.value = true
   try {
     order.value = await getOrderDetail(orderId.value)
     orderNo.value = order.value.orderNo
   }
   catch (e) {
-    console.error(e)
+    if (!silent)
+      console.error(e)
   }
   finally {
-    loading.value = false
+    if (!silent)
+      loading.value = false
   }
+}
+
+function stopPoll() {
+  if (!pollTimer)
+    return
+  clearInterval(pollTimer)
+  pollTimer = 0
+}
+
+function startPoll() {
+  stopPoll()
+  pollTimer = setInterval(() => {
+    if (refreshing || paying.value)
+      return
+    refreshing = true
+    loadOrder(true).finally(() => {
+      refreshing = false
+    })
+  }, POLL_MS) as unknown as number
 }
 
 function copyOrderNo() {
@@ -98,13 +157,33 @@ function viewOrders() {
   uni.switchTab({ url: '/pages/orders/orders' })
 }
 
+function askUseCoupon() {
+  const discount = Number(order.value?.discountAmount || 0)
+  if (discount <= 0)
+    return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: '是否使用优惠券',
+      content: `这张券可减免 ¥${formatPrice(discount)}。点「去使用」支付后才会核销；点「暂不使用」按原价支付，券继续留着。`,
+      confirmText: '去使用',
+      cancelText: '暂不使用',
+      success: res => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    })
+  })
+}
+
 async function handlePay() {
   if (!orderId.value || paying.value)
     return
+  const useCoupon = await askUseCoupon()
   paying.value = true
   try {
-    order.value = await payOrder(orderId.value)
-    uni.showToast({ title: '支付成功', icon: 'success' })
+    order.value = await payOrder(orderId.value, useCoupon)
+    uni.showToast({
+      title: useCoupon ? '支付成功，优惠券已核销' : '支付成功，等待商家接单',
+      icon: 'success',
+    })
   }
   catch (e) {
     console.error(e)
@@ -115,11 +194,96 @@ async function handlePay() {
   }
 }
 
+function askText(title: string, placeholder: string) {
+  return new Promise<string | null>((resolve) => {
+    uni.showModal({
+      title,
+      editable: true,
+      placeholderText: placeholder,
+      success: (res) => resolve(res.confirm ? ((res as { content?: string }).content || '') : null),
+      fail: () => resolve(null),
+    })
+  })
+}
+
+async function handleConfirm() {
+  try {
+    order.value = await confirmOrder(orderId.value)
+    uni.showToast({ title: '已确认收餐', icon: 'success' })
+  }
+  catch (e) {
+    console.error(e)
+    uni.showToast({ title: '暂时不能确认收餐', icon: 'none' })
+  }
+}
+
+async function handleRefund() {
+  const description = await askText('申请退款', '请描述问题，例如少餐、餐品有问题')
+  if (!description)
+    return
+  try {
+    order.value = await applyRefund(orderId.value, {
+      reasonType: 'OTHER',
+      amount: order.value?.payAmount,
+      description,
+    })
+    uni.showToast({ title: '退款申请已提交', icon: 'success' })
+  }
+  catch (e) {
+    console.error(e)
+    uni.showToast({ title: '申请失败', icon: 'none' })
+  }
+}
+
+async function handleEscalate() {
+  try {
+    order.value = await escalateRefund(orderId.value)
+    uni.showToast({ title: '已申请平台介入', icon: 'success' })
+  }
+  catch (e) {
+    console.error(e)
+  }
+}
+
+async function handleReview() {
+  const productText = await askText('商品评分', '请输入 1 到 5 的整数')
+  if (!productText)
+    return
+  const storeText = await askText('商家评分', '请输入 1 到 5 的整数')
+  if (!storeText)
+    return
+  const content = await askText('文字评价', '说说这次用餐体验')
+  if (content == null)
+    return
+  try {
+    await reviewOrder(orderId.value, {
+      productScore: Number(productText),
+      storeScore: Number(storeText),
+      content,
+    })
+    order.value = await getOrderDetail(orderId.value)
+    uni.showToast({ title: '评价成功', icon: 'success' })
+  }
+  catch (e) {
+    console.error(e)
+    uni.showToast({ title: '评价失败', icon: 'none' })
+  }
+}
+
 onLoad((options) => {
   orderNo.value = options?.orderNo || ''
   orderId.value = Number(options?.id || 0)
   loadOrder()
 })
+
+onShow(() => {
+  if (order.value)
+    loadOrder(true)
+  startPoll()
+})
+
+onHide(stopPoll)
+onUnload(stopPoll)
 </script>
 
 <template>
@@ -128,10 +292,8 @@ onLoad((options) => {
       <view class="success-icon-wrap">
         <text class="i-carbon-checkmark-filled check-icon" />
       </view>
-      <view class="success-title">{{ isPendingPayment ? '订单已提交' : '下单成功' }}</view>
-      <view class="success-subtitle">
-        {{ isPendingPayment ? '请尽快完成支付，超时订单将自动取消' : '感谢您的支持，期待再次光临！' }}
-      </view>
+      <view class="success-title">{{ resultTitle }}</view>
+      <view class="success-subtitle">{{ resultSubtitle }}</view>
     </view>
 
     <view v-if="loading" class="state-box">
@@ -180,8 +342,12 @@ onLoad((options) => {
         :class="{ disabled: paying }"
         @tap="handlePay"
       >
-        {{ paying ? '支付中...' : `立即支付 ¥${formatPrice(order?.payAmount)}` }}
+        {{ paying ? '支付中...' : `模拟支付 ¥${formatPrice(order?.payAmount)}` }}
       </view>
+      <view v-if="canConfirm" class="pay-now-btn" @tap="handleConfirm">确认收餐</view>
+      <view v-if="canReview" class="pay-now-btn" @tap="handleReview">评价订单</view>
+      <view v-if="canRefund" class="contact-merchant-btn" @tap="handleRefund">申请退款</view>
+      <view v-if="canEscalate" class="contact-merchant-btn" @tap="handleEscalate">申请平台介入</view>
       <view class="contact-merchant-btn" @tap="contactMerchant">
         <text class="i-carbon-phone" />
         <text>联系商家</text>

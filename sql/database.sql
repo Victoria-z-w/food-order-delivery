@@ -18,6 +18,8 @@ CREATE TABLE users (
     phone VARCHAR(20) DEFAULT NULL,
     points INT DEFAULT 0 COMMENT '积分',
     level INT DEFAULT 1 COMMENT '会员等级',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '1-正常 0-禁用',
+    last_active_at DATETIME DEFAULT NULL COMMENT '最近活跃时间',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_openid (openid)
@@ -31,12 +33,15 @@ CREATE TABLE stores (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     address VARCHAR(255) NOT NULL,
+    province VARCHAR(50) DEFAULT NULL,
     phone VARCHAR(20),
-    latitude DECIMAL(10,6),
-    longitude DECIMAL(10,6),
+    intro VARCHAR(500) DEFAULT NULL COMMENT '店铺简介',
+    latitude DECIMAL(10,7) DEFAULT NULL,
+    longitude DECIMAL(10,7) DEFAULT NULL,
     business_hours VARCHAR(50) DEFAULT '09:00-22:00',
     status TINYINT DEFAULT 1 COMMENT '1-营业中 0-休息中',
     city VARCHAR(50),
+    district VARCHAR(50) DEFAULT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB COMMENT='门店';
@@ -89,7 +94,9 @@ CREATE TABLE product_skus (
     product_id BIGINT NOT NULL,
     sku_name VARCHAR(50) NOT NULL COMMENT '规格名',
     sku_values VARCHAR(100) NOT NULL COMMENT '规格值',
-    price DECIMAL(10,2) NOT NULL,
+    price DECIMAL(10,2) NOT NULL COMMENT '实际单价',
+    price_delta DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '相对基础价的调整金额',
+    is_default TINYINT NOT NULL DEFAULT 0 COMMENT '1-默认规格',
     stock INT DEFAULT 999,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -121,6 +128,7 @@ CREATE TABLE orders (
     user_id BIGINT NOT NULL,
     store_id BIGINT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING_PAYMENT',
+    pay_status VARCHAR(20) NOT NULL DEFAULT 'UNPAID' COMMENT 'UNPAID/PAID/REFUNDED',
     delivery_type VARCHAR(20) NOT NULL COMMENT 'DELIVERY/PICKUP',
     total_amount DECIMAL(10,2) NOT NULL,
     discount_amount DECIMAL(10,2) DEFAULT 0,
@@ -130,12 +138,26 @@ CREATE TABLE orders (
     address_id BIGINT DEFAULT NULL,
     user_coupon_id BIGINT DEFAULT NULL,
     remark VARCHAR(255),
+    contact_name VARCHAR(50) DEFAULT NULL,
+    contact_phone VARCHAR(20) DEFAULT NULL,
+    delivery_address VARCHAR(255) DEFAULT NULL,
+    reject_reason VARCHAR(255) DEFAULT NULL,
+    kitchen_issue VARCHAR(255) DEFAULT NULL,
+    rider_id BIGINT DEFAULT NULL,
+    cook_start_at DATETIME DEFAULT NULL,
+    cook_finish_at DATETIME DEFAULT NULL,
+    assign_time DATETIME DEFAULT NULL,
+    rider_accept_time DATETIME DEFAULT NULL,
+    pickup_time DATETIME DEFAULT NULL,
+    deliver_time DATETIME DEFAULT NULL,
+    complete_time DATETIME DEFAULT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     paid_at DATETIME DEFAULT NULL,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
     INDEX idx_order_no (order_no),
-    INDEX idx_status (status)
+    INDEX idx_status (status),
+    INDEX idx_rider_id (rider_id)
 ) ENGINE=InnoDB COMMENT='订单';
 
 -- ----------------------------
@@ -311,6 +333,8 @@ DROP TABLE IF EXISTS feedbacks;
 CREATE TABLE feedbacks (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,
+    product_id BIGINT DEFAULT NULL COMMENT '来源商品，从商品页反馈时记录',
+    product_name VARCHAR(100) DEFAULT NULL COMMENT '提交时的商品名称',
     content TEXT NOT NULL,
     contact VARCHAR(100) DEFAULT NULL COMMENT '用户留下的联系方式',
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PROCESSED',
@@ -334,6 +358,8 @@ CREATE TABLE admin_users (
     avatar VARCHAR(512),
     role_id BIGINT NOT NULL,
     store_id BIGINT DEFAULT NULL,
+    phone VARCHAR(20) DEFAULT NULL,
+    work_status VARCHAR(20) DEFAULT 'ONLINE' COMMENT 'ONLINE/OFFLINE',
     status TINYINT DEFAULT 1,
     last_login_at DATETIME DEFAULT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -391,6 +417,40 @@ CREATE TABLE operation_logs (
     INDEX idx_admin_id (admin_id)
 ) ENGINE=InnoDB COMMENT='操作日志';
 
+DROP TABLE IF EXISTS refund_requests;
+CREATE TABLE refund_requests (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    store_id BIGINT NOT NULL,
+    reason_type VARCHAR(40) NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    description VARCHAR(500),
+    original_status VARCHAR(20) NOT NULL,
+    status VARCHAR(30) NOT NULL COMMENT 'PENDING/APPROVED/MERCHANT_REJECTED/PLATFORM/REJECTED',
+    merchant_opinion VARCHAR(500),
+    admin_opinion VARCHAR(500),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    handled_at DATETIME DEFAULT NULL,
+    INDEX idx_order_id (order_id),
+    INDEX idx_store_id (store_id),
+    INDEX idx_status (status)
+) ENGINE=InnoDB COMMENT='退款申请';
+
+DROP TABLE IF EXISTS order_reviews;
+CREATE TABLE order_reviews (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id BIGINT NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL,
+    store_id BIGINT NOT NULL,
+    product_score TINYINT NOT NULL,
+    store_score TINYINT NOT NULL,
+    content VARCHAR(500),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_store_id (store_id),
+    INDEX idx_user_id (user_id)
+) ENGINE=InnoDB COMMENT='订单评价';
+
 -- ============================================================
 -- 初始化数据
 -- ============================================================
@@ -400,7 +460,10 @@ INSERT INTO admin_roles (id, code, name, description) VALUES
 (1, 'SUPER_ADMIN', '超级管理员', '拥有全部权限'),
 (2, 'ADMIN', '管理员', '系统管理权限'),
 (3, 'STORE_MANAGER', '门店经理', '门店及订单管理'),
-(4, 'STAFF', '店员', '基础订单处理');
+(4, 'STAFF', '店员', '基础订单处理'),
+(5, 'MERCHANT', '商家', '维护本店菜单、接单、派骑手和审核退款'),
+(6, 'KITCHEN', '后厨', '处理本店出餐'),
+(7, 'RIDER', '骑手', '处理分配给自己的配送任务');
 
 -- 权限
 INSERT INTO admin_permissions (id, code, name, module) VALUES
@@ -423,14 +486,18 @@ INSERT INTO admin_role_permissions (role_id, permission_id) VALUES
 (3, 1), (3, 2), (3, 3), (3, 4), (3, 8),
 (4, 1), (4, 4);
 
--- 默认管理员 admin/admin123
-INSERT INTO admin_users (username, password, nickname, role_id, status) VALUES
-('admin', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '超级管理员', 1, 1);
+-- 默认账号密码均为 admin123
+INSERT INTO admin_users (username, password, nickname, role_id, store_id, phone, work_status, status) VALUES
+('admin', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '平台管理员', 1, NULL, '0536-88880000', 'ONLINE', 1),
+('merchant', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '泰华城店商家', 5, 1, '13800001001', 'ONLINE', 1),
+('kitchen', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '泰华城店后厨', 6, 1, '13800001002', 'ONLINE', 1),
+('rider', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '骑手张伟', 7, NULL, '13800001003', 'ONLINE', 1),
+('rider2', '$2b$10$mq5mLfVMiALxEIR/ZOAoP.IlyVXDtGQzDNYHD.ZMZXaHyVn95dLNK', '骑手李娜', 7, NULL, '13800001004', 'ONLINE', 1);
 
 -- 门店
 INSERT INTO stores (id, name, address, phone, latitude, longitude, business_hours, status, city) VALUES
-(1, '绿城广场店', '杭州市西湖区文一西路998号绿城广场1F', '0571-88880001', 30.274085, 120.155150, '09:00-22:00', 1, '杭州市'),
-(2, '万达金街店', '杭州市拱墅区万达广场金街B102', '0571-88880002', 30.319050, 120.141560, '10:00-22:30', 1, '杭州市');
+(1, '泰华城店', '潍坊市奎文区胜利东街4168号泰华城1F', '0536-88880001', 36.706500, 119.161800, '09:00-22:00', 1, '潍坊市'),
+(2, '万达广场店', '潍坊市奎文区东风东街282号万达广场1F', '0536-88880002', 36.711200, 119.188600, '10:00-22:30', 1, '潍坊市');
 
 -- 分类（8个）
 INSERT INTO categories (id, store_id, name, icon, sort, status) VALUES
@@ -493,7 +560,7 @@ INSERT INTO product_skus (product_id, sku_name, sku_values, price, stock) VALUES
 (25, '口味', '巧克力', 9.90, 100),
 (25, '口味', '草莓', 9.90, 100);
 
--- 万达金街店：复制分类与商品（与绿城广场店同款菜单）
+-- 万达广场店：复制分类与商品（与泰华城店同款菜单）
 INSERT INTO categories (store_id, name, icon, sort, status)
 SELECT 2, name, icon, sort, status FROM categories WHERE store_id = 1;
 
@@ -521,7 +588,18 @@ INSERT INTO coupons (name, discount_amount, minimum_amount, start_time, end_time
 ('满30减8', 8.00, 30.00, '2024-01-01 00:00:00', '2026-12-31 23:59:59', 1, 5000),
 ('满50减15', 15.00, 50.00, '2024-01-01 00:00:00', '2026-12-31 23:59:59', 1, 3000),
 ('周末特惠10元', 10.00, 40.00, '2024-01-01 00:00:00', '2026-12-31 23:59:59', 1, 2000),
-('生日专属20元', 20.00, 60.00, '2024-01-01 00:00:00', '2026-12-31 23:59:59', 1, 1000);
+('生日专属20元', 20.00, 60.00, '2024-01-01 00:00:00', '2027-12-31 23:59:59', 1, 1000);
+
+UPDATE product_skus ps
+JOIN products p ON ps.product_id = p.id
+SET ps.price_delta = ps.price - p.price;
+
+UPDATE product_skus ps
+JOIN (SELECT MIN(id) AS id FROM product_skus GROUP BY product_id) t ON ps.id = t.id
+SET ps.is_default = 1;
+
+UPDATE stores SET intro = '潍坊泰华城店，现做汉堡、小食和饮品，支持外卖配送。' WHERE id = 1;
+UPDATE stores SET intro = '潍坊万达广场店，营业时间内可接单。' WHERE id = 2;
 
 INSERT INTO point_rules (rule_type, rule_name, rule_value, status) VALUES
 ('ORDER_CONSUME', '消费积分', 1.00, 1);

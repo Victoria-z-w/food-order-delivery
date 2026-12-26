@@ -19,6 +19,11 @@ public class AdminUserVO {
     private String phone;
     private Integer points;
     private Integer level;
+    /** 1-正常 0-禁用 */
+    private Integer status;
+    /** 5 分钟内有访问视为在线 */
+    private Boolean online;
+    private LocalDateTime lastActiveAt;
     private LocalDateTime createdAt;
 
     public static AdminUserVO from(User user) {

@@ -6,3 +6,11 @@
 *.log
 **/.eslintcache
 **/.stylelintcache
+
+# 本地密钥
+shop-server/src/main/resources/application-local.yml
+food-order-miniapp/env/.env.local
+
+# 运行时上传文件和 Windows 空设备误生成的文件
+shop-server/uploads/
+shop-server/NUL

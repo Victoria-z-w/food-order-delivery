@@ -17,8 +17,9 @@ const drawerVisible = ref(false)
 const editingId = ref<number | null>(null)
 const formInitValues = ref<Record<string, any>>({})
 
+const editingIds = ref<number[]>([])
+
 const columns = [
-  { title: 'ID', dataIndex: 'id', width: 60 },
   { title: '分类名称', dataIndex: 'name' },
   { title: '图标', dataIndex: 'icon', width: 80 },
   { title: '排序', dataIndex: 'sort', width: 80 },
@@ -46,7 +47,7 @@ const columns = [
         }, () => '编辑'),
         h(Popconfirm, {
           title: '确定删除该分类？',
-          onConfirm: () => handleDelete(record.id),
+          onConfirm: () => handleDelete(record.ids || [record.id]),
         }, {
           default: () => h(Button, { icon: IconDelete, theme: 'borderless', type: 'danger' }, () => '删除'),
         }),
@@ -58,11 +59,26 @@ async function loadStores() {
   stores.value = await getStores()
 }
 
+function mergeCategories(list: any[]) {
+  if (storeId.value)
+    return list.map((item) => ({ ...item, key: item.id, ids: [item.id] }))
+  const grouped = new Map<string, any>()
+  for (const item of list) {
+    const prev = grouped.get(item.name)
+    if (!prev) {
+      grouped.set(item.name, { ...item, key: item.name, ids: [item.id] })
+      continue
+    }
+    prev.ids.push(item.id)
+  }
+  return [...grouped.values()].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+}
+
 async function loadData() {
   loading.value = true
   try {
     const list = await getCategories(storeId.value)
-    dataSource.value = (list || []).map((r: any) => ({ ...r, key: r.id }))
+    dataSource.value = mergeCategories(list || [])
   } finally {
     loading.value = false
   }
@@ -70,12 +86,14 @@ async function loadData() {
 
 function openCreate() {
   editingId.value = null
+  editingIds.value = []
   formInitValues.value = { name: '', icon: '', sort: 0, status: 1, storeId: storeId.value }
   drawerVisible.value = true
 }
 
 function openEdit(record: any) {
   editingId.value = record.id
+  editingIds.value = record.ids || [record.id]
   formInitValues.value = {
     name: record.name,
     icon: record.icon || '',
@@ -87,25 +105,39 @@ function openEdit(record: any) {
 }
 
 async function handleSubmit(values: Record<string, any>) {
-  if (editingId.value) {
-    await updateCategory(editingId.value, values)
+  if (editingIds.value.length) {
+    await Promise.all(editingIds.value.map((id) => updateCategory(id, {
+      name: values.name,
+      icon: values.icon,
+      sort: values.sort,
+      status: values.status,
+    })))
     Toast.success('更新成功')
-  } else {
-    await createCategory(values)
+  } else if (storeId.value) {
+    await createCategory({ ...values, storeId: storeId.value })
     Toast.success('创建成功')
+  } else {
+    await Promise.all(stores.value.map((store) => createCategory({ ...values, storeId: store.id })))
+    Toast.success('已为两家门店创建该分类')
   }
   drawerVisible.value = false
   loadData()
 }
 
 async function handleStatusChange(record: any, checked: boolean) {
-  await updateCategory(record.id, { ...record, status: checked ? 1 : 0 })
+  const ids: number[] = record.ids || [record.id]
+  await Promise.all(ids.map((id) => updateCategory(id, {
+    name: record.name,
+    icon: record.icon,
+    sort: record.sort,
+    status: checked ? 1 : 0,
+  })))
   Toast.success('状态已更新')
   loadData()
 }
 
-async function handleDelete(id: number) {
-  await deleteCategory(id)
+async function handleDelete(ids: number[]) {
+  await Promise.all(ids.map((id) => deleteCategory(id)))
   Toast.success('删除成功')
   loadData()
 }
@@ -118,7 +150,9 @@ watch(() => adminStore.currentStoreId, (id) => {
 })
 
 function onStoreFilterChange(val: string | number | any[] | Record<string, any> | undefined) {
-  storeId.value = typeof val === 'number' ? val : undefined
+  const raw = val && typeof val === 'object' && 'value' in val ? (val as { value: unknown }).value : val
+  const id = Number(raw)
+  storeId.value = Number.isFinite(id) && id > 0 ? id : undefined
   adminStore.setCurrentStoreId(storeId.value)
   loadData()
 }
@@ -140,7 +174,8 @@ onMounted(async () => {
     </div>
 
     <div class="filter-bar">
-      <Select :value="storeId" placeholder="门店" :style="{ width: '200px' }" clearable @change="onStoreFilterChange">
+      <Select :value="storeId ?? 0" placeholder="全部门店" :style="{ width: '200px' }" :onChange="onStoreFilterChange">
+        <Select.Option :value="0" label="全部门店" />
         <Select.Option v-for="s in stores" :key="s.id" :value="s.id" :label="s.name" />
       </Select>
       <Button theme="solid" style="background:#FF5722;border-color:#FF5722" @click="loadData">查询</Button>
@@ -155,7 +190,7 @@ onMounted(async () => {
       @cancel="drawerVisible = false"
     >
       <Form :init-values="formInitValues" @submit="handleSubmit">
-        <FormSelect field="storeId" label="门店" :rules="[{ required: true, message: '请选择门店' }]">
+        <FormSelect v-if="storeId" field="storeId" label="门店" :rules="[{ required: true, message: '请选择门店' }]">
           <FormSelect.Option v-for="s in stores" :key="s.id" :value="s.id" :label="s.name" />
         </FormSelect>
         <FormInput field="name" label="分类名称" :rules="[{ required: true, message: '请输入分类名称' }]" />

@@ -13,7 +13,7 @@ const loading = ref(true)
 
 const servicePhone = computed(() => appStore.currentStore?.phone || '0571-88880001')
 const serviceHours = computed(() => appStore.currentStore?.businessHours || '09:00-22:00')
-const storeName = computed(() => appStore.currentStore?.name || '绿城广场店')
+const storeName = computed(() => appStore.currentStore?.name || '泰华城店')
 
 async function loadData() {
   loading.value = true

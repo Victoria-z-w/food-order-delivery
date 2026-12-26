@@ -40,8 +40,9 @@ public class AdminProductController {
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long storeId,
             @RequestParam(required = false) Integer status,
-            @RequestParam(required = false) String keyword) {
-        return Result.success(productService.pageProducts(page, size, categoryId, storeId, status, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String categoryName) {
+        return Result.success(productService.pageProducts(page, size, categoryId, storeId, status, keyword, categoryName));
     }
 
     /**

@@ -5,6 +5,7 @@ import * as echarts from 'echarts'
 import { Table, Tag, Spin } from '@kousum/semi-ui-vue'
 import { getDashboardStats, getDashboardCharts } from '@/api/index'
 import { ORDER_STATUS, resolveImage } from '@/utils/constants'
+import { onAdminRefresh } from '@/utils/admin-events'
 
 const router = useRouter()
 const loading = ref(true)
@@ -33,7 +34,7 @@ const hotColumns = [
         h('span', record.name),
       ]),
   },
-  { title: '月销量', dataIndex: 'monthlySales', width: 100 },
+  { title: '下单数量', dataIndex: 'monthlySales', width: 100 },
   {
     title: '价格',
     dataIndex: 'price',
@@ -64,7 +65,7 @@ const orderColumns = [
 
 function initLineChart(dates: string[], revenues: number[]) {
   if (!lineChartRef.value) return
-  lineChart = echarts.init(lineChartRef.value)
+  lineChart = echarts.getInstanceByDom(lineChartRef.value) || echarts.init(lineChartRef.value)
   lineChart.setOption({
     tooltip: { trigger: 'axis' },
     grid: { left: 50, right: 20, top: 30, bottom: 30 },
@@ -79,12 +80,12 @@ function initLineChart(dates: string[], revenues: number[]) {
       lineStyle: { color: '#FF5722', width: 2 },
       itemStyle: { color: '#FF5722' },
     }],
-  })
+  }, true)
 }
 
 function initPieChart(distribution: Record<string, number>) {
   if (!pieChartRef.value) return
-  pieChart = echarts.init(pieChartRef.value)
+  pieChart = echarts.getInstanceByDom(pieChartRef.value) || echarts.init(pieChartRef.value)
   const data = Object.entries(distribution).map(([key, val]) => ({
     name: ORDER_STATUS[key]?.label || key,
     value: val,
@@ -98,7 +99,7 @@ function initPieChart(distribution: Record<string, number>) {
       data,
       emphasis: { itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0,0,0,0.2)' } },
     }],
-  })
+  }, true)
 }
 
 function handleResize() {
@@ -106,8 +107,9 @@ function handleResize() {
   pieChart?.resize()
 }
 
-async function loadData() {
-  loading.value = true
+async function loadData(silent = false) {
+  if (!silent)
+    loading.value = true
   try {
     const statsData = await getDashboardStats()
     stats.value = {
@@ -136,16 +138,21 @@ async function loadData() {
   } catch (e) {
     console.error('加载图表数据失败', e)
   } finally {
-    loading.value = false
+    if (!silent)
+      loading.value = false
   }
 }
 
+let stopRefresh = () => {}
+
 onMounted(() => {
   loadData()
+  stopRefresh = onAdminRefresh(() => loadData(true))
   window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
+  stopRefresh()
   window.removeEventListener('resize', handleResize)
   lineChart?.dispose()
   pieChart?.dispose()
@@ -156,7 +163,7 @@ onUnmounted(() => {
   <Spin :spinning="loading">
     <div class="dashboard">
       <div class="stat-grid">
-        <div class="stat-card">
+        <div class="stat-card clickable" @click="router.push('/orders')">
           <div class="label">今日订单</div>
           <div class="value">{{ stats.todayOrders }}</div>
         </div>
@@ -164,11 +171,11 @@ onUnmounted(() => {
           <div class="label">今日营业额</div>
           <div class="value">¥{{ stats.todayRevenue.toLocaleString('zh-CN', { minimumFractionDigits: 2 }) }}</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card clickable" @click="router.push('/users')">
           <div class="label">今日用户</div>
           <div class="value">{{ stats.todayUsers }}</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card clickable" @click="router.push({ path: '/orders', query: { status: 'PENDING' } })">
           <div class="label">待处理订单</div>
           <div class="value" style="color: #FF5722">{{ stats.pendingOrders }}</div>
         </div>
@@ -220,6 +227,14 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
+}
+
+.stat-card.clickable {
+  cursor: pointer;
+
+  &:hover {
+    box-shadow: 0 4px 14px rgba(255, 87, 34, 0.16);
+  }
 }
 
 .chart-row {

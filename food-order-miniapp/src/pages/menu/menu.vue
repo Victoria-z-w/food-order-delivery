@@ -4,7 +4,8 @@ import { getCategories, getProducts } from '@/api/food'
 import { useAppStore } from '@/store/app'
 import { useCartStore } from '@/store/cart'
 import { ensureLogin } from '@/utils/auth'
-import { formatPrice, resolveImageUrl } from '@/utils/food'
+import { formatPrice } from '@/utils/food'
+import { useProductImage } from '@/utils/product-image'
 
 defineOptions({
   name: 'Menu',
@@ -19,6 +20,7 @@ definePage({
 
 const appStore = useAppStore()
 const cartStore = useCartStore()
+const { getProductImage, onProductImageError } = useProductImage()
 
 const loading = ref(true)
 const categories = ref<ICategory[]>([])
@@ -150,9 +152,10 @@ onShow(async () => {
         >
           <image
             class="dish-thumb"
-            :src="resolveImageUrl(dish.image)"
+            :src="getProductImage(dish)"
             mode="aspectFill"
             @tap="goProduct(dish.id)"
+            @error="onProductImageError(dish)"
           />
           <view class="dish-info">
             <view>

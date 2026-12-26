@@ -5,13 +5,17 @@ import com.foodorder.dto.request.CreateOrderRequest;
 import com.foodorder.dto.response.OrderDetailVO;
 import com.foodorder.service.OrderService;
 import com.foodorder.service.PointService;
+import com.foodorder.service.RefundService;
+import com.foodorder.service.ReviewService;
 import com.foodorder.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 小程序订单接口
@@ -24,6 +28,8 @@ public class OrderController {
 
     private final OrderService orderService;
     private final PointService pointService;
+    private final RefundService refundService;
+    private final ReviewService reviewService;
 
     /**
      * 创建订单（后端重新计算价格，不信任前端金额）
@@ -76,8 +82,9 @@ public class OrderController {
      * @return 支付后的订单（含积分奖励）
      */
     @PostMapping("/{id}/pay")
-    public Result<OrderDetailVO> pay(@PathVariable Long id) {
-        OrderDetailVO vo = orderService.payOrder(SecurityUtils.getCurrentUserId(), id);
+    public Result<OrderDetailVO> pay(@PathVariable Long id,
+                                      @RequestParam(defaultValue = "false") boolean useCoupon) {
+        OrderDetailVO vo = orderService.payOrder(SecurityUtils.getCurrentUserId(), id, useCoupon);
         try {
             pointService.addOrderPoints(id);
         } catch (Exception e) {
@@ -95,5 +102,34 @@ public class OrderController {
     @PostMapping("/{id}/confirm")
     public Result<OrderDetailVO> confirm(@PathVariable Long id) {
         return Result.success(orderService.confirmOrder(SecurityUtils.getCurrentUserId(), id));
+    }
+
+    /**
+     * 申请退款。未支付订单请取消，不走退款。
+     */
+    @PostMapping("/{id}/refund")
+    public Result<OrderDetailVO> refund(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        BigDecimal amount = body.get("amount") == null ? null : new BigDecimal(body.get("amount").toString());
+        return Result.success(refundService.apply(
+                SecurityUtils.getCurrentUserId(),
+                id,
+                body.get("reasonType") == null ? "OTHER" : body.get("reasonType").toString(),
+                amount,
+                body.get("description") == null ? null : body.get("description").toString()
+        ));
+    }
+
+    @PostMapping("/{id}/refund/platform")
+    public Result<OrderDetailVO> escalate(@PathVariable Long id) {
+        return Result.success(refundService.escalate(SecurityUtils.getCurrentUserId(), id));
+    }
+
+    @PostMapping("/{id}/review")
+    public Result<?> review(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Integer productScore = Integer.valueOf(body.get("productScore").toString());
+        Integer storeScore = Integer.valueOf(body.get("storeScore").toString());
+        String content = body.get("content") == null ? "" : body.get("content").toString();
+        return Result.success(reviewService.create(
+                SecurityUtils.getCurrentUserId(), id, productScore, storeScore, content));
     }
 }

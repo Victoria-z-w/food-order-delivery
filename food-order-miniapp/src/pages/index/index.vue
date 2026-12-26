@@ -1,9 +1,15 @@
 <script lang="ts" setup>
+import type { INearbyShop } from '@/api/map'
 import type { IBanner, ICategory, IProduct } from '@/types/food'
 import { getBanners, getCategories, getProducts } from '@/api/food'
+import { getNearbyShops } from '@/api/map'
+import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/store/app'
+import { isWeifangLocation, locationFromStore, useLocationStore } from '@/store/location'
 import { ensureLogin } from '@/utils/auth'
 import { formatPrice, resolveImageUrl } from '@/utils/food'
+import { useProductImage } from '@/utils/product-image'
+import { openLocationSettings } from '@/utils/user-location'
 
 defineOptions({
   name: 'Home',
@@ -18,17 +24,57 @@ definePage({
 })
 
 const appStore = useAppStore()
+const locationStore = useLocationStore()
+const { getProductImage, onProductImageError } = useProductImage()
+const { selectedLocation, locationDenied, locating } = storeToRefs(locationStore)
+
+const locationTitle = computed(() => {
+  const loc = selectedLocation.value
+  if (!loc)
+    return '请选择收货位置'
+  return loc.district || loc.address || loc.city || '当前位置'
+})
+
+const locationCity = computed(() => {
+  const loc = selectedLocation.value
+  return loc?.city || appStore.currentStore?.city || ''
+})
 
 const loading = ref(true)
 const banners = ref<IBanner[]>([])
 const categories = ref<ICategory[]>([])
 const recommendProducts = ref<IProduct[]>([])
+const nearbyShops = ref<INearbyShop[]>([])
+const nearbyLoading = ref(false)
+
+async function loadNearbyShops() {
+  locationStore.loadFromCache()
+  const loc = locationStore.selectedLocation
+  if (!loc) {
+    nearbyShops.value = []
+    return
+  }
+  nearbyLoading.value = true
+  try {
+    nearbyShops.value = await getNearbyShops(loc.latitude, loc.longitude)
+  }
+  catch {
+    nearbyShops.value = []
+  }
+  finally {
+    nearbyLoading.value = false
+  }
+}
 
 async function loadData() {
   loading.value = true
   try {
     await ensureLogin()
+    locationStore.loadFromCache()
     await appStore.loadStores()
+    if (!isWeifangLocation(locationStore.selectedLocation)) {
+      locationStore.saveLocation(locationFromStore(appStore.currentStore))
+    }
     const storeId = appStore.currentStore?.id
     const [bannerList, categoryList, recommendList] = await Promise.all([
       getBanners(storeId),
@@ -44,6 +90,7 @@ async function loadData() {
       const allProducts = await getProducts({ storeId })
       recommendProducts.value = allProducts.slice(0, 4)
     }
+    await loadNearbyShops()
   }
   catch (e) {
     console.error(e)
@@ -52,6 +99,18 @@ async function loadData() {
   finally {
     loading.value = false
   }
+}
+
+function goLocationPicker() {
+  uni.navigateTo({ url: '/pages/location/index' })
+}
+
+function onReauthLocation() {
+  openLocationSettings()
+}
+
+function goStoreDetail(id: number) {
+  uni.navigateTo({ url: `/pages/store/detail?id=${id}` })
 }
 
 function onStoreTap() {
@@ -92,15 +151,22 @@ onShow(() => {
 <template>
   <view class="page food-page">
     <view class="home-header pt-safe">
-      <view class="home-top-nav">
-        <view class="location-selector" @tap="onStoreTap">
-          <text class="i-carbon-location-filled location-pin" />
-          <text class="location-text">{{ appStore.getStoreLabel() }}</text>
-          <text class="i-carbon-chevron-down arrow-down" />
+      <view class="header-pick-row">
+        <view class="location-bar" @tap="goLocationPicker">
+          <text class="location-pin">📍</text>
+          <view class="location-text-wrap">
+            <text class="location-title">{{ locationTitle }}</text>
+            <text class="location-meta">
+              {{ locationCity ? `${locationCity} · ` : '' }}切换位置
+              <text v-if="locating" class="locating-hint">（定位中…）</text>
+            </text>
+          </view>
+          <text class="location-arrow">›</text>
         </view>
-        <view class="header-actions">
-          <text class="i-carbon-qr-code action-icon" />
-          <text class="i-carbon-settings action-icon" />
+        <view class="store-pill" @tap.stop="onStoreTap">
+          <text class="store-label">门店</text>
+          <text class="store-name">{{ appStore.currentStore?.name || '选择' }}</text>
+          <text class="store-arrow">▾</text>
         </view>
       </view>
       <view class="search-box" @tap="goSearch">
@@ -114,6 +180,37 @@ onShow(() => {
     </view>
 
     <template v-else>
+      <view v-if="locationDenied" class="location-denied">
+        <text>需要获取您的位置才能查看附近商家</text>
+        <text class="reauth-link" @tap="onReauthLocation">重新授权</text>
+      </view>
+
+      <view class="nearby-section">
+        <view class="section-header">
+          <view class="section-title">附近商家</view>
+        </view>
+        <view v-if="nearbyLoading" class="state-box mini">
+          <text>加载附近门店...</text>
+        </view>
+        <view v-else-if="!nearbyShops.length" class="state-box mini empty">
+          <text>{{ selectedLocation ? '附近暂无营业门店' : '请选择位置查看附近商家' }}</text>
+        </view>
+        <view v-else class="nearby-list">
+          <view
+            v-for="shop in nearbyShops"
+            :key="shop.id"
+            class="nearby-item"
+            @tap="goStoreDetail(shop.id)"
+          >
+            <view class="nearby-main">
+              <view class="nearby-name">{{ shop.name }}</view>
+              <view class="nearby-addr">{{ shop.address }}</view>
+            </view>
+            <view class="nearby-distance">{{ shop.distanceText }}</view>
+          </view>
+        </view>
+      </view>
+
       <view v-if="banners.length" class="banner-section">
         <swiper
           class="banner-swiper"
@@ -177,7 +274,11 @@ onShow(() => {
             class="recommend-card"
             @tap="goProduct(product.id)"
           >
-            <image :src="resolveImageUrl(product.image)" mode="aspectFill" />
+            <image
+              :src="getProductImage(product)"
+              mode="aspectFill"
+              @error="onProductImageError(product)"
+            />
             <view class="title">{{ product.name }}</view>
             <view class="price-row">
               <text class="price">
@@ -212,20 +313,158 @@ $bg-app: #F6F7F9;
   background: #fff;
 }
 
-.home-top-nav {
+.header-pick-row {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
-  margin-bottom: 24rpx;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
 }
 
-.location-selector {
+.location-bar {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  flex: 1;
+  min-width: 0;
+  padding: 4rpx 0;
+}
+
+.location-pin {
+  font-size: 36rpx;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.location-text-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.location-title {
+  display: block;
   font-size: 28rpx;
+  font-weight: 700;
+  color: $text-main;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.location-meta {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: $text-muted;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.locating-hint {
+  color: $text-light;
+}
+
+.location-arrow {
+  font-size: 36rpx;
+  color: $text-light;
+  flex-shrink: 0;
+}
+
+.store-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6rpx;
+  flex-shrink: 0;
+  max-width: 220rpx;
+  padding: 16rpx 14rpx;
+  background: #fff5f0;
+  border-radius: 16rpx;
+  border: 1rpx solid rgba(255, 87, 34, 0.25);
+}
+
+.store-label {
+  font-size: 22rpx;
+  color: $primary;
+}
+
+.store-name {
+  font-size: 22rpx;
+  color: $text-main;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-arrow {
+  font-size: 20rpx;
+  color: $primary;
+}
+
+.location-denied {
+  margin: 16rpx 32rpx 0;
+  padding: 16rpx 20rpx;
+  background: #fff7ed;
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  color: #9a3412;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.reauth-link {
+  color: $primary;
+  font-weight: 600;
+}
+
+.nearby-section {
+  margin: 24rpx 32rpx 0;
+}
+
+.nearby-list {
+  background: #fff;
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+.nearby-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 28rpx;
+  border-bottom: 1rpx solid #f3f4f6;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.nearby-name {
+  font-size: 30rpx;
   font-weight: 600;
   color: $text-main;
+}
+
+.nearby-addr {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: $text-muted;
+}
+
+.nearby-distance {
+  font-size: 26rpx;
+  color: $primary;
+  font-weight: 600;
+  margin-left: 16rpx;
+  flex-shrink: 0;
+}
+
+.state-box.mini {
+  padding: 40rpx 0;
 }
 
 .location-pin {
@@ -268,26 +507,39 @@ $bg-app: #F6F7F9;
 }
 
 .banner-swiper {
-  height: 250rpx;
+  height: 280rpx;
   border-radius: 28rpx;
   overflow: hidden;
+}
+
+.banner-section :deep(uni-swiper),
+.banner-section :deep(uni-swiper-item),
+.banner-section :deep(.uni-swiper-wrapper),
+.banner-section :deep(.uni-swiper-slide) {
+  overflow: hidden;
+  border-radius: 28rpx;
 }
 
 .hero-banner {
   background: linear-gradient(135deg, #FF9458 0%, #FF5722 100%);
   border-radius: 28rpx;
-  padding: 36rpx 32rpx;
+  padding-left: 32rpx;
   color: #fff;
   position: relative;
   overflow: hidden;
-  min-height: 250rpx;
+  height: 280rpx;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
   box-shadow: 0 8rpx 28rpx rgba(255, 87, 34, 0.35);
 }
 
 .banner-content {
   position: relative;
   z-index: 2;
-  max-width: 58%;
+  flex: 1;
+  min-width: 0;
+  padding-right: 250rpx;
 }
 
 .banner-title {
@@ -322,10 +574,10 @@ $bg-app: #F6F7F9;
 
 .banner-img {
   position: absolute;
-  right: -10rpx;
-  bottom: -12rpx;
-  width: 280rpx;
-  height: 240rpx;
+  right: 0;
+  top: 0;
+  width: 240rpx;
+  height: 280rpx;
 }
 
 .category-grid {

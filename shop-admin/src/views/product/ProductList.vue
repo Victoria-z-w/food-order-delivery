@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, h } from 'vue'
+import { ref, computed, onMounted, watch, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { Table, Button, Select, Input, Switch, Popconfirm, Toast } from '@kousum/semi-ui-vue'
 import { IconPlus, IconEdit, IconDelete } from '@kousum/semi-icons-vue'
@@ -18,9 +18,20 @@ const stores = ref<any[]>([])
 const categories = ref<any[]>([])
 
 const storeId = ref<number | undefined>()
-const categoryId = ref<number | undefined>()
+const categoryName = ref<string | undefined>()
 const status = ref<number | undefined>()
 const keyword = ref('')
+
+/** 两家门店各有一套同名分类，下拉只保留一个名称 */
+const categoryOptions = computed(() => {
+  const seen = new Set<string>()
+  return categories.value.filter((c) => {
+    if (!c.name || seen.has(c.name))
+      return false
+    seen.add(c.name)
+    return true
+  })
+})
 
 const columns = [
   {
@@ -44,7 +55,12 @@ const columns = [
         h('span', record.name),
       ]),
   },
-  { title: '分类ID', dataIndex: 'categoryId', width: 80 },
+  {
+    title: '分类',
+    dataIndex: 'categoryId',
+    width: 100,
+    render: (val: number) => categories.value.find(c => Number(c.id) === Number(val))?.name || val,
+  },
   {
     title: '价格',
     dataIndex: 'price',
@@ -93,10 +109,18 @@ async function loadCategories() {
   categories.value = await getCategories(storeId.value)
 }
 
+function asId(val: unknown): number | undefined {
+  const raw = val && typeof val === 'object' && 'value' in val ? (val as { value: unknown }).value : val
+  if (raw == null || raw === '')
+    return undefined
+  const id = Number(raw)
+  return Number.isFinite(id) ? id : undefined
+}
+
 function onStoreChange(val: string | number | any[] | Record<string, any> | undefined) {
-  storeId.value = typeof val === 'number' ? val : undefined
+  storeId.value = asId(val)
   adminStore.setCurrentStoreId(storeId.value)
-  categoryId.value = undefined
+  categoryName.value = undefined
   page.value = 1
   loadCategories()
   loadData()
@@ -104,18 +128,29 @@ function onStoreChange(val: string | number | any[] | Record<string, any> | unde
 
 function syncStoreFromAdmin() {
   storeId.value = adminStore.currentStoreId
-  categoryId.value = undefined
+  categoryName.value = undefined
   page.value = 1
   loadCategories()
   loadData()
 }
 
+function asText(val: unknown): string | undefined {
+  const raw = val && typeof val === 'object' && 'value' in val ? (val as { value: unknown }).value : val
+  if (raw == null || raw === '')
+    return undefined
+  return String(raw)
+}
+
 function onCategoryChange(val: string | number | any[] | Record<string, any> | undefined) {
-  categoryId.value = typeof val === 'number' ? val : undefined
+  categoryName.value = asText(val)
+  page.value = 1
+  loadData()
 }
 
 function onStatusChange(val: string | number | any[] | Record<string, any> | undefined) {
-  status.value = typeof val === 'number' ? val : undefined
+  status.value = asId(val)
+  page.value = 1
+  loadData()
 }
 
 function onKeywordChange(val: string) {
@@ -125,16 +160,29 @@ function onKeywordChange(val: string) {
 async function loadData() {
   loading.value = true
   try {
+    const name = categoryName.value
+    const matchedIds = name
+      ? new Set(categories.value.filter(c => c.name === name).map(c => Number(c.id)))
+      : null
     const res = await getProducts({
-      page: page.value,
-      size: pageSize.value,
+      page: name ? 1 : page.value,
+      size: name ? 200 : pageSize.value,
       storeId: storeId.value,
-      categoryId: categoryId.value,
+      categoryName: name,
       status: status.value,
       keyword: keyword.value.trim() || undefined,
     })
-    dataSource.value = (res.records || []).map((r: any) => ({ ...r, key: r.id }))
-    total.value = res.total || 0
+    let records = res.records || []
+    if (matchedIds) {
+      records = records.filter((r: any) => matchedIds.has(Number(r.categoryId)))
+      total.value = records.length
+      const start = (page.value - 1) * pageSize.value
+      records = records.slice(start, start + pageSize.value)
+    }
+    else {
+      total.value = res.total || 0
+    }
+    dataSource.value = records.map((r: any) => ({ ...r, key: r.id }))
   } finally {
     loading.value = false
   }
@@ -200,13 +248,13 @@ onMounted(async () => {
         <Select.Option v-for="s in stores" :key="s.id" :value="s.id" :label="s.name" />
       </Select>
       <Select
-        :value="categoryId"
+        :value="categoryName"
         placeholder="分类"
         :style="{ width: '140px' }"
         clearable
         @change="onCategoryChange"
       >
-        <Select.Option v-for="c in categories" :key="c.id" :value="c.id" :label="c.name" />
+        <Select.Option v-for="c in categoryOptions" :key="c.name" :value="c.name" :label="c.name" />
       </Select>
       <Select
         :value="status"

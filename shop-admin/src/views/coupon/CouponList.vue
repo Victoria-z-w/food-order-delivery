@@ -2,7 +2,7 @@
 import { ref, onMounted, h } from 'vue'
 import {
   Table, Button, SideSheet, Form, FormInput, FormInputNumber,
-  FormSelect, Tag, Toast, Popconfirm,
+  FormSelect, FormDatePicker, Tag, Toast, Popconfirm,
 } from '@kousum/semi-ui-vue'
 import { IconPlus, IconEdit, IconDelete } from '@kousum/semi-icons-vue'
 import { getCoupons, createCoupon, updateCoupon, deleteCoupon } from '@/api/index'
@@ -33,7 +33,7 @@ const columns = [
     title: '有效期',
     dataIndex: 'period',
     width: 200,
-    render: (_: any, record: any) => `${record.startTime || ''} ~ ${record.endTime || ''}`,
+    render: (_: any, record: any) => `${formatDateTime(record.startTime) || '-'} ~ ${formatDateTime(record.endTime) || '-'}`,
   },
   {
     title: '状态',
@@ -74,6 +74,25 @@ async function loadData() {
   }
 }
 
+function parseDateTime(value: unknown) {
+  if (!value) return undefined
+  if (value instanceof Date) return value
+  const date = new Date(String(value).replace(' ', 'T'))
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+function formatDateTime(value: unknown) {
+  const date = parseDateTime(value)
+  if (!date) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function toApiDateTime(value: unknown) {
+  const text = formatDateTime(value)
+  return text ? text.replace(' ', 'T') : null
+}
+
 function openCreate() {
   editingId.value = null
   formInitValues.value = {
@@ -82,8 +101,8 @@ function openCreate() {
     minimumAmount: 0,
     totalCount: 100,
     status: 1,
-    startTime: '',
-    endTime: '',
+    startTime: undefined,
+    endTime: undefined,
   }
   drawerVisible.value = true
 }
@@ -96,18 +115,25 @@ function openEdit(record: any) {
     minimumAmount: Number(record.minimumAmount),
     totalCount: record.totalCount,
     status: record.status ?? 1,
-    startTime: record.startTime || '',
-    endTime: record.endTime || '',
+    startTime: parseDateTime(record.startTime),
+    endTime: parseDateTime(record.endTime),
   }
   drawerVisible.value = true
 }
 
 async function handleSubmit(values: Record<string, any>) {
+  const startTime = toApiDateTime(values.startTime)
+  const endTime = toApiDateTime(values.endTime)
+  if (startTime && endTime && startTime > endTime) {
+    Toast.warning('结束时间要晚于开始时间')
+    return
+  }
+  const payload = { ...values, startTime, endTime }
   if (editingId.value) {
-    await updateCoupon(editingId.value, values)
+    await updateCoupon(editingId.value, payload)
     Toast.success('更新成功')
   } else {
-    await createCoupon(values)
+    await createCoupon(payload)
     Toast.success('创建成功')
   }
   drawerVisible.value = false
@@ -140,13 +166,13 @@ onMounted(loadData)
       :width="420"
       @cancel="drawerVisible = false"
     >
-      <Form :init-values="formInitValues" @submit="handleSubmit">
+      <Form :key="`${editingId ?? 'new'}-${drawerVisible}`" :init-values="formInitValues" @submit="handleSubmit">
         <FormInput field="name" label="优惠券名称" :rules="[{ required: true, message: '请输入名称' }]" />
         <FormInputNumber field="discountAmount" label="优惠金额" :min="0" />
         <FormInputNumber field="minimumAmount" label="使用门槛" :min="0" />
         <FormInputNumber field="totalCount" label="发放总量" :min="1" />
-        <FormInput field="startTime" label="开始时间" placeholder="如 2026-01-01T00:00:00" />
-        <FormInput field="endTime" label="结束时间" placeholder="如 2026-12-31T23:59:59" />
+        <FormDatePicker field="startTime" label="开始时间" type="dateTime" placeholder="选择开始时间" :style="{ width: '100%' }" :zIndex="1200" />
+        <FormDatePicker field="endTime" label="结束时间" type="dateTime" placeholder="选择结束时间" :style="{ width: '100%' }" :zIndex="1200" />
         <FormSelect field="status" label="状态">
           <FormSelect.Option :value="1" label="启用" />
           <FormSelect.Option :value="0" label="禁用" />

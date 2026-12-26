@@ -61,8 +61,11 @@ public class CouponService {
             throw new BusinessException("优惠券不存在或已下架");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (now.isBefore(coupon.getStartTime()) || now.isAfter(coupon.getEndTime())) {
-            throw new BusinessException("优惠券不在有效期内");
+        if (coupon.getStartTime() != null && now.isBefore(coupon.getStartTime())) {
+            throw new BusinessException("优惠券尚未开始");
+        }
+        if (coupon.getEndTime() != null && now.isAfter(coupon.getEndTime())) {
+            throw new BusinessException("优惠券已过期");
         }
         long count = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
                 .eq(UserCoupon::getUserId, userId).eq(UserCoupon::getCouponId, couponId));

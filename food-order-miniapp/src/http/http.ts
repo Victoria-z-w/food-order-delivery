@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { useTokenStore } from '@/store/token'
 import { isDoubleTokenMode } from '@/utils'
 import { ensureLogin, resetLogin } from '@/utils/auth'
+import { isManualLogout } from '@/utils/login-state'
 import { toLoginPage } from '@/utils/toLoginPage'
 import { createHttpError, getResponseMessage, HttpErrorType, isSuccessResultCode, ResultEnum, ShowMessage } from './tools/enum'
 
@@ -31,6 +32,16 @@ export function http<T>(options: CustomRequestOptions) {
         if (isTokenExpired) {
           const tokenStore = useTokenStore()
           if (!isDoubleTokenMode) {
+            if (isManualLogout()) {
+              return reject(createHttpError({
+                type: HttpErrorType.Auth,
+                code,
+                statusCode: res.statusCode,
+                message: '请先登录',
+                data: responseData?.data,
+                raw: res,
+              }))
+            }
             // 单 token：尝试自动重新登录后重试请求
             try {
               resetLogin()

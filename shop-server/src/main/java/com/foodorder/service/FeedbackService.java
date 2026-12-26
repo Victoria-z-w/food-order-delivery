@@ -8,8 +8,10 @@ import com.foodorder.dto.request.FeedbackProcessRequest;
 import com.foodorder.dto.request.FeedbackSubmitRequest;
 import com.foodorder.dto.response.FeedbackVO;
 import com.foodorder.entity.Feedback;
+import com.foodorder.entity.Product;
 import com.foodorder.entity.User;
 import com.foodorder.mapper.FeedbackMapper;
+import com.foodorder.mapper.ProductMapper;
 import com.foodorder.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,10 +29,19 @@ public class FeedbackService {
 
     private final FeedbackMapper feedbackMapper;
     private final UserMapper userMapper;
+    private final ProductMapper productMapper;
 
     public Feedback submit(Long userId, FeedbackSubmitRequest request) {
         Feedback feedback = new Feedback();
         feedback.setUserId(userId);
+        if (request.getProductId() != null) {
+            Product product = productMapper.selectById(request.getProductId());
+            if (product == null) {
+                throw new BusinessException("反馈的商品不存在");
+            }
+            feedback.setProductId(product.getId());
+            feedback.setProductName(product.getName());
+        }
         feedback.setContent(request.getContent().trim());
         feedback.setContact(StringUtils.hasText(request.getContact()) ? request.getContact().trim() : null);
         feedback.setStatus("PENDING");
@@ -48,7 +59,7 @@ public class FeedbackService {
             wrapper.eq(Feedback::getStatus, status);
         }
         if (StringUtils.hasText(keyword)) {
-            wrapper.like(Feedback::getContent, keyword);
+            wrapper.and(w -> w.like(Feedback::getContent, keyword).or().like(Feedback::getProductName, keyword));
         }
         Page<Feedback> result = feedbackMapper.selectPage(p, wrapper);
         List<Feedback> records = result.getRecords();
@@ -96,6 +107,8 @@ public class FeedbackService {
         vo.setUserId(f.getUserId());
         vo.setUserNickname(user != null ? user.getNickname() : null);
         vo.setUserPhone(user != null ? user.getPhone() : null);
+        vo.setProductId(f.getProductId());
+        vo.setProductName(f.getProductName());
         vo.setContent(f.getContent());
         vo.setContact(f.getContact());
         vo.setStatus(f.getStatus());

@@ -4,7 +4,7 @@ import { createOrder, getAddresses } from '@/api/food'
 import { useAppStore } from '@/store/app'
 import { useCartStore } from '@/store/cart'
 import { ensureLogin } from '@/utils/auth'
-import { formatPrice, resolveImageUrl } from '@/utils/food'
+import { formatAddress, formatPrice, resolveImageUrl } from '@/utils/food'
 
 defineOptions({
   name: 'Checkout',
@@ -54,7 +54,7 @@ async function loadAddresses() {
 }
 
 function getAddressText(addr: IAddress) {
-  return `${addr.province}${addr.city}${addr.district}${addr.address}${addr.doorNo || ''}`
+  return formatAddress(addr)
 }
 
 function maskPhone(phone: string) {
@@ -83,8 +83,10 @@ async function submitOrder() {
       storeId: appStore.currentStore.id,
       deliveryType: deliveryType.value,
       addressId: deliveryType.value === 'DELIVERY' ? selectedAddress.value?.id : undefined,
+      userCouponId: cartStore.couponDiscount > 0 ? cartStore.selectedCoupon?.userCouponId : undefined,
       remark: remark.value || undefined,
     })
+    cartStore.selectCoupon(null)
     await cartStore.fetchCart()
     uni.redirectTo({
       url: `/pages/order/success?orderNo=${order.orderNo}&id=${order.id}`,
@@ -105,6 +107,10 @@ function goBack() {
 
 function goAddressManage() {
   uni.navigateTo({ url: '/pages/me/address-list' })
+}
+
+function openCoupons() {
+  uni.navigateTo({ url: '/pages/me/coupons?mode=select' })
 }
 
 onShow(() => {
@@ -242,9 +248,14 @@ onShow(() => {
             <text>配送费</text>
             <text>¥{{ formatPrice(appStore.deliveryFee) }}</text>
           </view>
-          <view v-if="cartStore.couponDiscount > 0" class="fee-row discount">
+          <view class="fee-row coupon-row" @tap="openCoupons">
             <text>优惠券</text>
-            <text>-¥{{ formatPrice(cartStore.couponDiscount) }}</text>
+            <text class="coupon-value">
+              <text v-if="cartStore.selectedCoupon && cartStore.couponDiscount > 0">{{ cartStore.selectedCoupon.name }} -¥{{ formatPrice(cartStore.couponDiscount) }}</text>
+              <text v-else-if="cartStore.selectedCoupon">已选{{ cartStore.selectedCoupon.name }}，未满使用条件</text>
+              <text v-else>选择优惠券</text>
+              <text class="i-carbon-chevron-right row-arrow" />
+            </text>
           </view>
         </view>
       </view>
@@ -429,6 +440,18 @@ $alipay-blue: #1677FF;
 
 .row-arrow {
   font-size: 20rpx;
+}
+
+.coupon-row {
+  cursor: pointer;
+}
+
+.coupon-value {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  color: $primary;
+  font-weight: 600;
 }
 
 .remark-input {

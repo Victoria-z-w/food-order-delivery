@@ -40,11 +40,9 @@ const initValues = ref<Record<string, any>>({
 const skuColumns = [
   { title: '规格名称', dataIndex: 'skuName' },
   { title: '规格值', dataIndex: 'skuValues' },
-  {
-    title: '价格',
-    dataIndex: 'price',
-    render: (val: number) => `¥${Number(val).toFixed(2)}`,
-  },
+  { title: '加价', dataIndex: 'priceDelta', width: 90, render: (val: number) => `${Number(val || 0) >= 0 ? '+' : ''}¥${Number(val || 0).toFixed(2)}` },
+  { title: '实际单价', dataIndex: 'price', width: 100, render: (val: number) => `¥${Number(val).toFixed(2)}` },
+  { title: '默认', dataIndex: 'isDefault', width: 70, render: (val: number) => val === 1 ? '是' : '' },
   { title: '库存', dataIndex: 'stock' },
   {
     title: '操作',
@@ -60,7 +58,7 @@ const skuColumns = [
   },
 ]
 
-const newSku = ref({ skuName: '', skuValues: '', price: 0, stock: 0 })
+const newSku = ref({ skuName: '', skuValues: '', priceDelta: 0, stock: 999, isDefault: 0 })
 
 async function loadStores() {
   stores.value = await getStores()
@@ -143,9 +141,9 @@ async function handleAddSku() {
     Toast.warning('请先保存商品后再添加规格')
     return
   }
-  await createSku(productId.value, newSku.value)
-  Toast.success('规格已添加')
-  newSku.value = { skuName: '', skuValues: '', price: 0, stock: 0 }
+  await createSku(productId.value, { ...newSku.value })
+  Toast.success('规格已添加，实际单价已按基础价加调整金额计算')
+  newSku.value = { skuName: '', skuValues: '', priceDelta: 0, stock: 999, isDefault: 0 }
   const skuList = await getProductSkus(productId.value) as any[]
   skus.value = (skuList || []).map((s) => ({ ...s, key: s.id }))
 }
@@ -217,10 +215,11 @@ watch(() => route.fullPath, initPage, { immediate: true })
       <div v-if="isEdit" class="sku-section">
         <h3>SKU 规格管理</h3>
         <div class="sku-form">
-          <Input v-model="newSku.skuName" placeholder="规格名称，如：大杯" />
-          <Input v-model="newSku.skuValues" placeholder="规格值，如：500ml" />
-          <InputNumber v-model="newSku.price" placeholder="价格" :min="0" />
+          <Input v-model="newSku.skuName" placeholder="规格名称，如：杯型" />
+          <Input v-model="newSku.skuValues" placeholder="规格值，如：大杯" />
+          <InputNumber v-model="newSku.priceDelta" placeholder="加价金额" />
           <InputNumber v-model="newSku.stock" placeholder="库存" :min="0" />
+          <InputNumber v-model="newSku.isDefault" placeholder="默认填1" :min="0" :max="1" />
           <Button :icon="IconPlus" theme="solid" style="background:#FF5722;border-color:#FF5722" @click="handleAddSku">
             添加规格
           </Button>

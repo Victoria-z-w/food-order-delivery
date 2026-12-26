@@ -70,7 +70,8 @@ async function submitAdjust(values: Record<string, any>) {
     else
       await adminReduceUserPoints(currentUser.value.id, payload)
     Toast.success('操作成功')
-    pointsSummary.value = await getAdminUserPoints(currentUser.value.id)
+    showAdjustForm.value = false
+    pointsVisible.value = false
     loadData()
   }
   catch { /* */ }

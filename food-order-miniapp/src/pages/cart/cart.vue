@@ -69,6 +69,10 @@ function goMenu() {
   uni.switchTab({ url: '/pages/menu/menu' })
 }
 
+function openCoupons() {
+  uni.navigateTo({ url: '/pages/me/coupons?mode=select' })
+}
+
 onShow(async () => {
   try {
     await ensureLogin()
@@ -122,14 +126,15 @@ onShow(async () => {
         </view>
       </view>
 
-      <view class="coupon-card">
+      <view class="coupon-card" @tap="openCoupons">
         <view class="coupon-left">
           <text class="i-carbon-ticket coupon-icon" />
           <text>优惠券</text>
         </view>
         <view class="coupon-right">
-          <text v-if="cartStore.couponDiscount > 0">-¥{{ formatPrice(cartStore.couponDiscount) }}</text>
-          <text v-else class="no-coupon">暂无可用</text>
+          <text v-if="cartStore.selectedCoupon && cartStore.couponDiscount > 0">-¥{{ formatPrice(cartStore.couponDiscount) }} · 支付后核销</text>
+          <text v-else-if="cartStore.selectedCoupon" class="pick-coupon">已选{{ cartStore.selectedCoupon.name }}，还差 ¥{{ formatPrice(Math.max(0, cartStore.selectedCoupon.minimumAmount - cartStore.itemsPrice)) }}</text>
+          <text v-else class="pick-coupon">选择优惠券</text>
           <text class="i-carbon-chevron-right arrow" />
         </view>
       </view>
@@ -322,9 +327,9 @@ $bg-app: #F6F7F9;
   font-weight: 700;
 }
 
-.no-coupon {
-  color: $text-light;
-  font-weight: 400;
+.pick-coupon {
+  color: $primary;
+  font-weight: 600;
 }
 
 .arrow {

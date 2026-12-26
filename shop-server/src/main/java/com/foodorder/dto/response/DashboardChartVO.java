@@ -46,5 +46,7 @@ public class DashboardChartVO {
         private BigDecimal payAmount;
         private String status;
         private String createdAt;
+        private String updatedAt;
+        private String customerName;
     }
 }

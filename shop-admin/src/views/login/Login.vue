@@ -5,6 +5,7 @@ import { Form, FormInput, Button, Toast } from '@kousum/semi-ui-vue'
 import { adminLogin } from '@/api/index'
 import LoginIllustration from '@/components/LoginIllustration.vue'
 import { useUserStore } from '@/stores/user'
+import { homeOf } from '@/utils/roles'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -35,7 +36,7 @@ async function handleSubmit(values: Record<string, string>) {
     })
     userStore.setLogin(res.token, res.userInfo)
     Toast.success('登录成功')
-    router.push('/dashboard')
+    router.push(homeOf(res.userInfo?.role))
   } catch {
     refreshCaptcha()
   } finally {
@@ -56,8 +57,8 @@ async function handleSubmit(values: Record<string, string>) {
     <div class="login-right">
       <div class="login-card">
         <img class="login-logo" src="/logo.webp" alt="餐饮点餐管理后台" />
-        <h1>餐饮点餐管理后台</h1>
-        <p class="subtitle">欢迎回来，请登录您的账号</p>
+        <h1>在线点餐与外卖配送</h1>
+        <p class="subtitle">平台、商家、后厨、骑手使用不同账号登录</p>
         <Form
           :init-values="{ account: 'admin', password: 'admin123' }"
           @submit="handleSubmit"
@@ -97,6 +98,10 @@ async function handleSubmit(values: Record<string, string>) {
             登录
           </Button>
         </Form>
+        <div class="demo-accounts">
+          <p>演示账号密码都是 admin123</p>
+          <p>admin 平台管理员 · merchant 商家 · kitchen 后厨 · rider 骑手</p>
+        </div>
       </div>
     </div>
   </div>
@@ -193,6 +198,13 @@ async function handleSubmit(values: Record<string, string>) {
   border-color: #ff5722 !important;
   height: 40px;
   font-size: 15px;
+}
+
+.demo-accounts {
+  margin-top: 20px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 </style>

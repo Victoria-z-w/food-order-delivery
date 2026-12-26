@@ -1,6 +1,7 @@
 import { wxLoginApi } from '@/api/food'
 import { useTokenStore } from '@/store/token'
 import { useUserStore } from '@/store/user'
+import { clearLoggedOut, isManualLogout } from '@/utils/login-state'
 
 let loginPromise: Promise<void> | null = null
 
@@ -44,8 +45,12 @@ async function doLogin() {
   // #endif
 }
 
-/** 确保用户已登录（全局单例，避免重复请求） */
+/** 确保用户已登录（全局单例，避免重复请求）。主动退出后不再自动登录。 */
 export function ensureLogin(): Promise<void> {
+  const tokenStore = useTokenStore()
+  tokenStore.updateNowTime()
+  if (!tokenStore.hasLogin && isManualLogout())
+    return Promise.resolve()
   if (!loginPromise) {
     loginPromise = doLogin().catch((e) => {
       loginPromise = null
@@ -54,6 +59,13 @@ export function ensureLogin(): Promise<void> {
     })
   }
   return loginPromise
+}
+
+/** 用户点击登录，允许重新建立会话 */
+export function loginNow() {
+  clearLoggedOut()
+  resetLogin()
+  return ensureLogin()
 }
 
 /** 登录失效后重新登录 */

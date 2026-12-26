@@ -23,6 +23,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -43,6 +46,7 @@ public class PointService {
     private final OrderMapper orderMapper;
     private final UserMapper userMapper;
     private final CouponService couponService;
+    private final CouponMapper couponMapper;
 
     public UserPoints getOrCreateAccount(Long userId) {
         UserPoints account = userPointsMapper.selectOne(
@@ -83,11 +87,62 @@ public class PointService {
         return result.getRecords();
     }
 
+    @Transactional
     public List<PointProduct> listMallProducts() {
+        List<Coupon> coupons = couponService.listAll();
+        LocalDateTime now = LocalDateTime.now();
+        ensureCouponProducts(coupons, now);
+        Map<Long, Coupon> couponMap = coupons.stream()
+                .collect(Collectors.toMap(Coupon::getId, coupon -> coupon, (a, b) -> a));
         return pointProductMapper.selectList(new LambdaQueryWrapper<PointProduct>()
-                .eq(PointProduct::getStatus, 1)
-                .gt(PointProduct::getStock, 0)
-                .orderByAsc(PointProduct::getNeedPoints));
+                        .eq(PointProduct::getStatus, 1)
+                        .gt(PointProduct::getStock, 0)
+                        .orderByAsc(PointProduct::getNeedPoints))
+                .stream()
+                .filter(product -> product.getCouponId() == null || couponOnShelf(couponMap.get(product.getCouponId()), now))
+                .toList();
+    }
+
+    /** 管理端启用且未过期的优惠券，自动补成积分商城商品。已有兑换项保持原积分和名称。 */
+    private void ensureCouponProducts(List<Coupon> coupons, LocalDateTime now) {
+        Set<Long> linked = pointProductMapper.selectList(new LambdaQueryWrapper<PointProduct>()
+                        .eq(PointProduct::getType, "COUPON")
+                        .isNotNull(PointProduct::getCouponId))
+                .stream()
+                .map(PointProduct::getCouponId)
+                .collect(Collectors.toSet());
+        for (Coupon coupon : coupons) {
+            if (!couponOnShelf(coupon, now) || linked.contains(coupon.getId())) {
+                continue;
+            }
+            int total = coupon.getTotalCount() == null ? 999 : coupon.getTotalCount();
+            int received = coupon.getReceivedCount() == null ? 0 : coupon.getReceivedCount();
+            int stock = Math.max(total - received, 0);
+            if (stock <= 0) {
+                continue;
+            }
+            int points = coupon.getDiscountAmount() == null
+                    ? 100
+                    : Math.max(50, coupon.getDiscountAmount().multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.DOWN).intValue());
+            PointProduct product = new PointProduct();
+            product.setName(coupon.getName());
+            product.setImage("/static/products/cola.jpg");
+            product.setType("COUPON");
+            product.setNeedPoints(points);
+            product.setCouponId(coupon.getId());
+            product.setStock(stock);
+            product.setStatus(1);
+            product.setCreatedAt(now);
+            product.setUpdatedAt(now);
+            pointProductMapper.insert(product);
+        }
+    }
+
+    private boolean couponOnShelf(Coupon coupon, LocalDateTime now) {
+        if (coupon == null || coupon.getStatus() == null || coupon.getStatus() != 1) {
+            return false;
+        }
+        return coupon.getEndTime() == null || !now.isAfter(coupon.getEndTime());
     }
 
     /**

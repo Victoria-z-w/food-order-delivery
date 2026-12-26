@@ -7,6 +7,7 @@ import NotificationBell from '@/components/NotificationBell.vue'
 import { getStores } from '@/api/index'
 import { useAdminStore } from '@/stores/admin'
 import { useUserStore } from '@/stores/user'
+import { canAccess, KITCHEN_ROLES, MERCHANT_ROLES, PLATFORM_ROLES, RIDER_ROLES } from '@/utils/roles'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,22 +16,35 @@ const adminStore = useAdminStore()
 
 const stores = ref<any[]>([])
 
-const navItems = [
-  { key: '/dashboard', text: '数据概览' },
-  { key: '/products', text: '商品管理' },
-  { key: '/categories', text: '分类管理' },
-  { key: '/orders', text: '订单管理' },
-  { key: '/users', text: '用户管理' },
-  { key: '/coupons', text: '优惠券营销' },
-  { key: '/points/rules', text: '积分规则' },
-  { key: '/points/products', text: '积分商品' },
-  { key: '/points/records', text: '积分流水' },
-  { key: '/points/users', text: '用户积分' },
-  { key: '/stores', text: '门店管理' },
-  { key: '/banners', text: 'Banner管理' },
-  { key: '/feedbacks', text: '意见反馈' },
-  { key: '/settings', text: '系统设置' },
+const allNavItems = [
+  { key: '/dashboard', text: '数据概览', roles: MERCHANT_ROLES },
+  { key: '/kitchen', text: '出餐看板', roles: KITCHEN_ROLES },
+  { key: '/rider', text: '配送任务', roles: RIDER_ROLES },
+  { key: '/orders', text: '订单管理', roles: [...KITCHEN_ROLES, ...RIDER_ROLES] },
+  { key: '/products', text: '商品管理', roles: MERCHANT_ROLES },
+  { key: '/categories', text: '分类管理', roles: MERCHANT_ROLES },
+  { key: '/refunds', text: '退款处理', roles: MERCHANT_ROLES },
+  { key: '/reviews', text: '顾客评价', roles: MERCHANT_ROLES },
+  { key: '/stores', text: '门店管理', roles: MERCHANT_ROLES },
+  { key: '/users', text: '用户管理', roles: PLATFORM_ROLES },
+  { key: '/coupons', text: '优惠券营销', roles: PLATFORM_ROLES },
+  { key: '/points/rules', text: '积分规则', roles: PLATFORM_ROLES },
+  { key: '/points/products', text: '积分商品', roles: PLATFORM_ROLES },
+  { key: '/points/records', text: '积分流水', roles: PLATFORM_ROLES },
+  { key: '/points/users', text: '用户积分', roles: PLATFORM_ROLES },
+  { key: '/banners', text: 'Banner管理', roles: PLATFORM_ROLES },
+  { key: '/feedbacks', text: '意见反馈', roles: PLATFORM_ROLES },
+  { key: '/settings', text: '系统设置', roles: PLATFORM_ROLES },
 ]
+
+const navItems = computed(() =>
+  allNavItems.filter(item => canAccess(userStore.userInfo?.role, item.roles)),
+)
+
+const showStoreSwitch = computed(() => {
+  const role = userStore.userInfo?.role
+  return role === 'SUPER_ADMIN' || role === 'ADMIN'
+})
 
 const selectedKeys = computed(() => {
   const path = route.path
@@ -52,8 +66,13 @@ async function loadStores() {
 }
 
 function onStoreChange(val: string | number | any[] | Record<string, any> | undefined) {
-  if (typeof val === 'number')
-    adminStore.setCurrentStoreId(val)
+  const raw = val && typeof val === 'object' && 'value' in val ? (val as { value: unknown }).value : val
+  if (raw == null || raw === '' || raw === 0 || raw === '0') {
+    adminStore.setCurrentStoreId(undefined)
+    return
+  }
+  const id = Number(raw)
+  adminStore.setCurrentStoreId(Number.isFinite(id) && id > 0 ? id : undefined)
 }
 
 function onNavSelect(data: { itemKey: string | number }) {
@@ -93,11 +112,13 @@ onMounted(loadStores)
       <header class="topbar">
         <div class="topbar-left">
           <Select
-            :value="adminStore.currentStoreId"
-            placeholder="选择门店"
+            v-if="showStoreSwitch"
+            :value="adminStore.currentStoreId ?? 0"
+            placeholder="全部门店"
             :style="{ width: '240px' }"
             @change="onStoreChange"
           >
+            <Select.Option :value="0" label="全部门店" />
             <Select.Option
               v-for="store in stores"
               :key="store.id"

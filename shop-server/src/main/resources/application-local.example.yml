@@ -1,0 +1,4 @@
+# 复制为 application-local.yml 并填入 food-server 的 WebService Key
+tencent:
+  map:
+    key: 你的-food-server-Key

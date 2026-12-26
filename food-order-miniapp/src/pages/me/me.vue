@@ -1,8 +1,10 @@
 <script lang="ts" setup>
 import { getAddresses, getFavorites, getPointsSummary, getUserCoupons } from '@/api/food'
+import { useTokenStore } from '@/store/token'
 import { useUserStore } from '@/store/user'
-import { ensureLogin } from '@/utils/auth'
-import { getLevelLabel } from '@/utils/food'
+import { ensureLogin, loginNow } from '@/utils/auth'
+import { isManualLogout } from '@/utils/login-state'
+import { getLevelLabel, resolveAvatarUrl } from '@/utils/food'
 
 defineOptions({
   name: 'Me',
@@ -16,6 +18,8 @@ definePage({
 })
 
 const userStore = useUserStore()
+const tokenStore = useTokenStore()
+const loggedIn = computed(() => tokenStore.hasLogin && !isManualLogout())
 
 const loading = ref(true)
 const couponCount = ref(0)
@@ -34,10 +38,38 @@ const menuItems = [
   { icon: 'i-carbon-settings', label: '设置', action: 'settings' },
 ]
 
+function resetStats() {
+  couponCount.value = 0
+  favoriteCount.value = 0
+  addressCount.value = 0
+  pointsBalance.value = 0
+}
+
+async function onLogin() {
+  try {
+    await loginNow()
+    await loadStats()
+  }
+  catch (e) {
+    console.error(e)
+    uni.showToast({ title: '登录失败', icon: 'none' })
+  }
+}
+
 async function loadStats() {
+  tokenStore.updateNowTime()
+  if (!loggedIn.value) {
+    resetStats()
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
     await ensureLogin()
+    if (!tokenStore.hasLogin) {
+      resetStats()
+      return
+    }
     await userStore.fetchUserInfo()
     const [coupons, favorites, addresses, pointsSummary] = await Promise.all([
       getUserCoupons('UNUSED').catch(() => []),
@@ -105,15 +137,17 @@ onShow(() => {
       <view class="profile-user-info">
         <image
           class="profile-avatar"
-          :src="userStore.userInfo.avatar || '/static/logo.webp'"
+          :src="loggedIn ? resolveAvatarUrl(userStore.userInfo.avatar) : '/static/images/default-avatar.png'"
           mode="aspectFill"
+          @tap="loggedIn ? undefined : onLogin()"
         />
         <view class="profile-name-box">
-          <view class="profile-username">{{ userStore.userInfo.nickname || '吃货小丸子' }}</view>
-          <view class="profile-badge">
+          <view class="profile-username">{{ loggedIn ? (userStore.userInfo.nickname || '微信用户') : '未登录' }}</view>
+          <view v-if="loggedIn" class="profile-badge">
             <text class="i-carbon-trophy badge-icon" />
-            {{ getLevelLabel(userStore.userInfo.level || 3) }}
+            {{ getLevelLabel(userStore.userInfo.level || 1) }}
           </view>
+          <view v-else class="profile-badge login-badge" @tap="onLogin">点击登录</view>
         </view>
       </view>
     </view>
@@ -224,6 +258,11 @@ $bg-app: #F6F7F9;
   align-items: center;
   gap: 4rpx;
   margin-top: 8rpx;
+}
+
+.login-badge {
+  background: #fff;
+  color: #ff5722;
 }
 
 .badge-icon {

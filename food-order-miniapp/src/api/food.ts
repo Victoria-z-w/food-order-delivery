@@ -23,6 +23,10 @@ export function wxLoginApi(data: { code: string; nickname?: string; avatar?: str
   return http.post<IWxLoginRes>('/api/auth/wx-login', data)
 }
 
+export function logoutApi() {
+  return http.post<void>('/api/auth/logout', {}, undefined, undefined, { hideErrorToast: true })
+}
+
 /** 获取用户资料 */
 export function getUserProfile() {
   return http.get<IUserProfile>('/api/user/profile')
@@ -111,13 +115,28 @@ export function cancelOrder(id: number) {
 }
 
 /** 支付订单 */
-export function payOrder(id: number) {
-  return http.post<IOrder>(`/api/orders/${id}/pay`)
+export function payOrder(id: number, useCoupon = false) {
+  return http.post<IOrder>(`/api/orders/${id}/pay`, undefined, { useCoupon })
 }
 
 /** 确认收货 */
 export function confirmOrder(id: number) {
   return http.post<IOrder>(`/api/orders/${id}/confirm`)
+}
+
+/** 申请退款 */
+export function applyRefund(id: number, data: { reasonType: string, amount?: number, description: string }) {
+  return http.post<IOrder>(`/api/orders/${id}/refund`, data)
+}
+
+/** 申请平台介入 */
+export function escalateRefund(id: number) {
+  return http.post<IOrder>(`/api/orders/${id}/refund/platform`)
+}
+
+/** 评价订单 */
+export function reviewOrder(id: number, data: { productScore: number, storeScore: number, content?: string }) {
+  return http.post(`/api/orders/${id}/review`, data)
 }
 
 /** 地址列表 */
@@ -171,7 +190,7 @@ export function getUserCoupons(status?: string) {
 }
 
 /** 提交意见反馈 */
-export function submitFeedback(data: { content: string; contact?: string }) {
+export function submitFeedback(data: { content: string; contact?: string; productId?: number }) {
   return http.post<void>('/api/feedback', data)
 }
 

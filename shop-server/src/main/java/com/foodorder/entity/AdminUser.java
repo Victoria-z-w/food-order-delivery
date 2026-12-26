@@ -22,6 +22,9 @@ public class AdminUser {
     private String avatar;
     private Long roleId;
     private Long storeId;
+    private String phone;
+    /** ONLINE / OFFLINE */
+    private String workStatus;
     /** 1-启用 0-禁用 */
     private Integer status;
     private LocalDateTime lastLoginAt;

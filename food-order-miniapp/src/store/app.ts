@@ -27,7 +27,7 @@ export const useAppStore = defineStore('app', () => {
   function getStoreLabel() {
     if (!currentStore.value)
       return '选择门店'
-    const city = currentStore.value.city || '杭州市'
+    const city = currentStore.value.city || '潍坊市'
     return `${city} · ${currentStore.value.name}`
   }
 

@@ -7,9 +7,11 @@ import com.foodorder.dto.response.CartItemVO;
 import com.foodorder.entity.Cart;
 import com.foodorder.entity.Product;
 import com.foodorder.entity.ProductSku;
+import com.foodorder.entity.Store;
 import com.foodorder.mapper.CartMapper;
 import com.foodorder.mapper.ProductMapper;
 import com.foodorder.mapper.ProductSkuMapper;
+import com.foodorder.mapper.StoreMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,7 @@ public class CartService {
     private final CartMapper cartMapper;
     private final ProductMapper productMapper;
     private final ProductSkuMapper productSkuMapper;
+    private final StoreMapper storeMapper;
 
     public List<CartItemVO> listCart(Long userId) {
         List<Cart> carts = cartMapper.selectList(new LambdaQueryWrapper<Cart>().eq(Cart::getUserId, userId));
@@ -41,7 +44,7 @@ public class CartService {
 
     @Transactional
     public CartItemVO addToCart(Long userId, CartRequest request) {
-        validateProduct(request.getProductId(), request.getSkuId(), request.getQuantity());
+        validateProduct(userId, request.getProductId(), request.getSkuId(), request.getQuantity());
         LambdaQueryWrapper<Cart> wrapper = new LambdaQueryWrapper<Cart>()
                 .eq(Cart::getUserId, userId)
                 .eq(Cart::getProductId, request.getProductId());
@@ -70,7 +73,7 @@ public class CartService {
 
     public CartItemVO updateQuantity(Long userId, Long cartId, Integer quantity) {
         Cart cart = getUserCart(userId, cartId);
-        validateProduct(cart.getProductId(), cart.getSkuId(), quantity);
+        validateProduct(userId, cart.getProductId(), cart.getSkuId(), quantity);
         cart.setQuantity(quantity);
         cart.setUpdatedAt(LocalDateTime.now());
         cartMapper.updateById(cart);
@@ -94,10 +97,24 @@ public class CartService {
         return cart;
     }
 
-    private void validateProduct(Long productId, Long skuId, int quantity) {
+    private void validateProduct(Long userId, Long productId, Long skuId, int quantity) {
         Product product = productMapper.selectById(productId);
         if (product == null || product.getStatus() != 1) {
-            throw new BusinessException("商品不存在或已下架");
+            throw new BusinessException("商品不存在或已停售，不能加入购物车");
+        }
+        Store store = storeMapper.selectById(product.getStoreId());
+        if (store == null || store.getStatus() == null || store.getStatus() != 1) {
+            throw new BusinessException("商家未营业，不能加入购物车");
+        }
+        List<Cart> mine = cartMapper.selectList(new LambdaQueryWrapper<Cart>().eq(Cart::getUserId, userId));
+        for (Cart other : mine) {
+            if (other.getProductId().equals(productId)) {
+                continue;
+            }
+            Product otherProduct = productMapper.selectById(other.getProductId());
+            if (otherProduct != null && !otherProduct.getStoreId().equals(product.getStoreId())) {
+                throw new BusinessException("购物车已有其他商家的商品，请分开下单");
+            }
         }
         if (product.getStock() < quantity) {
             throw new BusinessException("库存不足");

@@ -24,6 +24,7 @@ const product = ref<IProductDetail | null>(null)
 const selectedSku = ref<IProductSku | null>(null)
 const quantity = ref(1)
 const isFavorite = ref(false)
+const shareVisible = ref(false)
 
 const displayPrice = computed(() => {
   if (selectedSku.value)
@@ -113,6 +114,89 @@ function goBack() {
   uni.navigateBack()
 }
 
+function goCoupons() {
+  uni.navigateTo({ url: '/pages/me/coupons' })
+}
+
+function shareText() {
+  const name = product.value?.name || '商品'
+  return `${name} ¥${formatPrice(displayPrice.value)}`
+}
+
+function sharePath() {
+  return `/pages/product/detail?id=${productId.value}`
+}
+
+function shareLink() {
+  if (typeof window !== 'undefined' && window.location?.href)
+    return window.location.href
+  return sharePath()
+}
+
+function shareMessage() {
+  const name = product.value?.name || '商品'
+  const desc = product.value?.description ? `\n${product.value.description}` : ''
+  return `【${name}】¥${formatPrice(displayPrice.value)}${desc}\n打开链接查看：${shareLink()}`
+}
+
+function shareProduct() {
+  if (!product.value)
+    return
+  shareVisible.value = true
+}
+
+function copyShareText(done: string) {
+  uni.setClipboardData({
+    data: shareMessage(),
+    success: () => {
+      shareVisible.value = false
+      uni.showToast({ title: done, icon: 'none' })
+    },
+    fail: () => uni.showToast({ title: '复制失败，请手动复制', icon: 'none' }),
+  })
+}
+
+function shareToWechat() {
+  copyShareText('已复制，打开微信粘贴给好友')
+}
+
+function copyShareLink() {
+  copyShareText('链接已复制')
+}
+
+function openMore() {
+  if (!product.value)
+    return
+  uni.showActionSheet({
+    itemList: [
+      isFavorite.value ? '取消收藏' : '加入收藏',
+      '分享商品',
+      '加入购物车',
+      '查看购物车',
+      '意见反馈',
+    ],
+    success: (res) => {
+      if (res.tapIndex === 0)
+        toggleFavorite()
+      else if (res.tapIndex === 1)
+        shareProduct()
+      else if (res.tapIndex === 2)
+        addToCart()
+      else if (res.tapIndex === 3)
+        uni.navigateTo({ url: '/pages/cart/cart' })
+      else if (res.tapIndex === 4)
+        uni.navigateTo({
+          url: `/pages/me/feedback?productId=${product.value.id}&productName=${encodeURIComponent(product.value.name || '')}`,
+        })
+    },
+  })
+}
+
+onShareAppMessage(() => ({
+  title: shareText(),
+  path: sharePath(),
+}))
+
 onLoad((options) => {
   productId.value = Number(options?.id || 0)
   loadDetail()
@@ -132,15 +216,22 @@ onLoad((options) => {
             <text class="i-carbon-chevron-left" />
           </view>
           <view class="float-actions">
-            <view class="float-circle-btn">
+            <!-- #ifdef MP-WEIXIN -->
+            <button class="float-circle-btn share-btn" open-type="share">
+              <text class="i-carbon-share" />
+            </button>
+            <!-- #endif -->
+            <!-- #ifndef MP-WEIXIN -->
+            <view class="float-circle-btn" @tap="shareProduct">
               <text class="i-carbon-share" />
             </view>
-            <view class="float-circle-btn">
+            <!-- #endif -->
+            <view class="float-circle-btn" @tap="openMore">
               <text class="i-carbon-overflow-menu-horizontal" />
             </view>
           </view>
         </view>
-        <image class="detail-hero-img" :src="resolveImageUrl(product.image)" mode="aspectFill" />
+        <image class="detail-hero-img" :src="resolveImageUrl(product?.image, product?.name)" mode="aspectFill" />
       </view>
 
       <view class="detail-body">
@@ -165,6 +256,14 @@ onLoad((options) => {
             >
               {{ sku.skuName }}{{ sku.skuValues ? ` (${sku.skuValues})` : '' }}
             </view>
+          </view>
+        </view>
+
+        <view class="coupon-entry" @tap="goCoupons">
+          <view class="detail-section-title">优惠券</view>
+          <view class="coupon-entry-action">
+            领取并在结算时使用
+            <text class="i-carbon-chevron-right" />
           </view>
         </view>
 
@@ -194,6 +293,29 @@ onLoad((options) => {
 
     <view v-else class="state-box">
       <text>商品不存在</text>
+    </view>
+
+    <view v-if="shareVisible" class="share-mask" @tap="shareVisible = false">
+      <view class="share-sheet" @tap.stop>
+        <view class="share-head">
+          <text class="share-title">分享</text>
+          <text class="share-close" @tap="shareVisible = false">×</text>
+        </view>
+        <view class="share-product">{{ product?.name }}</view>
+        <view class="share-actions">
+          <view class="share-action" @tap="shareToWechat">
+            <view class="wechat-badge">微</view>
+            <text>微信好友</text>
+          </view>
+          <view class="share-action" @tap="copyShareLink">
+            <view class="link-badge">
+              <text class="i-carbon-link" />
+            </view>
+            <text>复制链接</text>
+          </view>
+        </view>
+        <view class="share-tip">发给微信好友时，商品名称、价格和链接会一起复制，打开微信粘贴即可。</view>
+      </view>
     </view>
   </view>
 </template>
@@ -250,6 +372,17 @@ $border-color: #F0F2F5;
   align-items: center;
   justify-content: center;
   font-size: 26rpx;
+}
+
+.share-btn {
+  padding: 0;
+  margin: 0;
+  line-height: 64rpx;
+  border: none;
+
+  &::after {
+    border: none;
+  }
 }
 
 .detail-body {
@@ -328,6 +461,28 @@ $border-color: #F0F2F5;
     color: #fff;
     font-weight: 600;
   }
+}
+
+.coupon-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8rpx;
+  padding: 20rpx 0;
+  border-top: 1rpx solid $border-color;
+}
+
+.coupon-entry .detail-section-title {
+  margin-bottom: 0;
+}
+
+.coupon-entry-action {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  color: $primary;
+  font-size: 24rpx;
+  font-weight: 600;
 }
 
 .spec-selector-row {
@@ -430,5 +585,90 @@ $border-color: #F0F2F5;
   text-align: center;
   color: $text-muted;
   font-size: 28rpx;
+}
+
+.share-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-end;
+}
+
+.share-sheet {
+  width: 100%;
+  background: #fff;
+  border-radius: 28rpx 28rpx 0 0;
+  padding: 28rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
+}
+
+.share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: $text-main;
+}
+
+.share-close {
+  font-size: 40rpx;
+  line-height: 1;
+  color: $text-light;
+  padding: 0 8rpx;
+}
+
+.share-product {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: $text-muted;
+}
+
+.share-actions {
+  display: flex;
+  gap: 48rpx;
+  margin-top: 36rpx;
+}
+
+.share-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  font-size: 24rpx;
+  color: $text-main;
+}
+
+.wechat-badge,
+.link-badge {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  font-weight: 700;
+}
+
+.wechat-badge {
+  background: #07c160;
+  color: #fff;
+}
+
+.link-badge {
+  background: #fff1ec;
+  color: $primary;
+}
+
+.share-tip {
+  margin-top: 28rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: $text-light;
 }
 </style>

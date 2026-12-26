@@ -6,13 +6,14 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue' // 修复：导入 computed
 import {
   login as _login,
-  logout as _logout,
   refreshToken as _refreshToken,
   wxLogin as _wxLogin,
   getWxCode,
 } from '@/api/login'
 import { isDoubleTokenRes, isSingleTokenRes } from '@/api/types/login'
 import { isDoubleTokenMode } from '@/utils'
+import { logoutApi } from '@/api/food'
+import { markLoggedOut } from '@/utils/login-state'
 import { useUserStore } from './user'
 
 // 初始化状态
@@ -177,25 +178,23 @@ export const useTokenStore = defineStore(
      * 退出登录 并 删除用户信息
      */
     const logout = async () => {
+      markLoggedOut()
       try {
-        // TODO 实现自己的退出登录逻辑
-        await _logout()
+        await logoutApi()
       }
       catch (error) {
         console.error('退出登录失败:', error)
       }
       finally {
         updateNowTime()
-
-        // 无论成功失败，都需要清除本地token信息
-        // 清除存储的过期时间
         uni.removeStorageSync('accessTokenExpireTime')
         uni.removeStorageSync('refreshTokenExpireTime')
-        console.log('退出登录-清除用户信息')
         tokenInfo.value = { ...tokenInfoState }
         uni.removeStorageSync('token')
         const userStore = useUserStore()
         userStore.clearUserInfo()
+        const { resetLogin } = await import('@/utils/auth')
+        resetLogin()
       }
     }
 

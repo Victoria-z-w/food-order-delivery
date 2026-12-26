@@ -1,11 +1,17 @@
 export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   PENDING_PAYMENT: { label: '待付款', color: 'orange' },
-  PAID: { label: '已付款', color: 'blue' },
-  ACCEPTED: { label: '已接单', color: 'cyan' },
+  PAID: { label: '待接单', color: 'blue' },
+  REJECTED: { label: '商家拒单', color: 'red' },
+  ACCEPTED: { label: '待制作', color: 'cyan' },
   PREPARING: { label: '制作中', color: 'purple' },
+  READY: { label: '待分配', color: 'amber' },
+  ASSIGNED: { label: '待骑手接单', color: 'indigo' },
+  WAIT_PICKUP: { label: '待取餐', color: 'violet' },
   DELIVERING: { label: '配送中', color: 'light-blue' },
+  DELIVERED: { label: '已送达', color: 'teal' },
   COMPLETED: { label: '已完成', color: 'green' },
   CANCELLED: { label: '已取消', color: 'grey' },
+  REFUNDING: { label: '退款处理中', color: 'orange' },
   REFUNDED: { label: '已退款', color: 'red' },
 }
 
@@ -66,7 +72,7 @@ export function resolveImage(url?: string | null) {
       return raw
   }
 
-  if (raw.startsWith('/products/'))
+  if (raw.startsWith('/products/') || raw.startsWith('/uploads/'))
     return `${getServerBaseUrl()}${raw}`
 
   if (raw.startsWith('/static/')) {

@@ -31,4 +31,13 @@ public class AuthController {
     public Result<LoginResponse> wxLogin(@Valid @RequestBody WxLoginRequest request) {
         return Result.success(authService.wxLogin(request));
     }
+
+    /**
+     * 退出登录，清除在线状态
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout() {
+        authService.logout(SecurityUtils.getCurrentUserId());
+        return Result.success();
+    }
 }

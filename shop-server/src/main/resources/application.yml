@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: shop-server
+  profiles:
+    active: local
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/food_order?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -20,6 +22,10 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -38,6 +44,11 @@ food-order:
   delivery-fee: 5.00
   packing-fee: 2.00
   points-rate: 1
+
+tencent:
+  map:
+    key: ${TENCENT_MAP_KEY:}
+    timeout-ms: 5000
 
 logging:
   level:

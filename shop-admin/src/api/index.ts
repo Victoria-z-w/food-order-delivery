@@ -21,6 +21,15 @@ export function getDashboardStats() {
     pendingOrders: number
     totalProducts: number
     totalUsers: number
+    recentOrders?: {
+      id: number
+      orderNo: string
+      payAmount: number
+      status: string
+      createdAt: string
+      updatedAt?: string
+      customerName?: string
+    }[]
   }>('/admin/dashboard/stats')
 }
 
@@ -85,6 +94,60 @@ export function getOrder(id: number) {
 export function updateOrderStatus(id: number, status: string) {
   return request.put(`/admin/orders/${id}/status`, { status })
 }
+export function acceptOrder(id: number) {
+  return request.post(`/admin/orders/${id}/accept`)
+}
+export function rejectOrder(id: number, reason: string) {
+  return request.post(`/admin/orders/${id}/reject`, { reason })
+}
+export function startCooking(id: number) {
+  return request.post(`/admin/orders/${id}/cook/start`)
+}
+export function finishCooking(id: number) {
+  return request.post(`/admin/orders/${id}/cook/finish`)
+}
+export function reportCookIssue(id: number, message: string) {
+  return request.post(`/admin/orders/${id}/cook/issue`, { message })
+}
+export function assignRider(id: number, riderId: number) {
+  return request.post(`/admin/orders/${id}/assign`, { riderId })
+}
+export function riderAccept(id: number) {
+  return request.post(`/admin/orders/${id}/rider/accept`)
+}
+export function riderPickup(id: number) {
+  return request.post(`/admin/orders/${id}/rider/pickup`)
+}
+export function riderDeliver(id: number) {
+  return request.post(`/admin/orders/${id}/rider/deliver`)
+}
+export function getKitchenBoard(storeId?: number) {
+  return request.get<any, any[]>('/admin/orders/board', { params: { storeId } })
+}
+export function getRiderTasks(storeId?: number) {
+  return request.get<any, any[]>('/admin/orders/tasks', { params: { storeId } })
+}
+export function getRiders(onlineOnly = false) {
+  return request.get<any, any[]>('/admin/riders', { params: { onlineOnly } })
+}
+export function updateRiderWorkStatus(workStatus: string) {
+  return request.put('/admin/riders/work-status', { workStatus })
+}
+export function getRefunds(params?: Record<string, any>) {
+  return request.get<any, any[]>('/admin/refunds', { params })
+}
+export function approveRefund(id: number, opinion?: string) {
+  return request.post(`/admin/refunds/${id}/approve`, { opinion })
+}
+export function rejectRefund(id: number, opinion: string) {
+  return request.post(`/admin/refunds/${id}/reject`, { opinion })
+}
+export function platformRefund(id: number, decision: 'APPROVE' | 'REJECT', opinion: string) {
+  return request.post(`/admin/refunds/${id}/platform`, { decision, opinion })
+}
+export function getReviews(storeId?: number) {
+  return request.get<any, any[]>('/admin/reviews', { params: { storeId } })
+}
 
 /** 用户 */
 export function getUsers(params: Record<string, any>) {
@@ -92,6 +155,9 @@ export function getUsers(params: Record<string, any>) {
 }
 export function getUser(id: number) {
   return request.get(`/admin/users/${id}`)
+}
+export function updateUserStatus(id: number, status: number) {
+  return request.put(`/admin/users/${id}/status`, { status })
 }
 
 /** 优惠券 */
@@ -163,6 +229,17 @@ export function adminAddUserPoints(userId: number, data: { points: number; remar
 }
 export function adminReduceUserPoints(userId: number, data: { points: number; remark?: string }) {
   return request.post(`/admin/points/users/${userId}/reduce`, data)
+}
+
+/** 地图（经后端代理腾讯位置服务） */
+export function mapGeocode(address: string) {
+  return request.get<any, any>('/map/geocode', { params: { address } })
+}
+export function mapReverseGeocode(latitude: number, longitude: number) {
+  return request.get<any, any>('/map/reverse-geocode', { params: { latitude, longitude } })
+}
+export function mapPlaceSearch(keyword: string, latitude?: number, longitude?: number) {
+  return request.get<any, any[]>('/map/place-search', { params: { keyword, latitude, longitude } })
 }
 
 /** 门店 */

@@ -21,6 +21,10 @@ public class ProductSku {
     private String skuName;
     private String skuValues;
     private BigDecimal price;
+    /** 相对商品基础价的调整金额，实际单价 = 基础价 + 调整金额 */
+    private BigDecimal priceDelta;
+    /** 1-默认规格 */
+    private Integer isDefault;
     private Integer stock;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
